@@ -27,6 +27,8 @@ fun Hand3DViewer(
     isPlaying: Boolean = true,
     speed: Float = 1.0f,
     transparentBackground: Boolean = false,
+    overlayOnMedia: Boolean = transparentBackground,
+    initialScale: Float = 1.0f,
     repeatTrigger: Int = 0,
     anchorOffset: AnchorPosition = AnchorPosition(0f, -0.22f, 0f),
     onAnchorTap: ((Float, Float, Int, Int) -> Unit)? = null,
@@ -46,6 +48,9 @@ fun Hand3DViewer(
     }
     LaunchedEffect(speed, renderer) {
         renderer.playbackSpeed = speed
+    }
+    LaunchedEffect(initialScale, renderer) {
+        renderer.scale = initialScale
     }
     LaunchedEffect(repeatTrigger, renderer) {
         if (repeatTrigger > 0) {
@@ -77,7 +82,7 @@ fun Hand3DViewer(
 
     var rotX by remember { mutableStateOf(4f) }
     var rotY by remember { mutableStateOf(0f) }
-    var zoomScale by remember { mutableStateOf(1.0f) }
+    var zoomScale by remember(initialScale) { mutableStateOf(initialScale) }
 
     Box(
         modifier = modifier
@@ -112,7 +117,7 @@ fun Hand3DViewer(
                 }
             }
     ) {
-        key(transparentBackground) {
+        key(transparentBackground, overlayOnMedia) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -121,8 +126,11 @@ fun Hand3DViewer(
                         if (transparentBackground) {
                             setEGLConfigChooser(8, 8, 8, 8, 16, 0)
                             holder.setFormat(PixelFormat.TRANSLUCENT)
+                        }
+                        if (transparentBackground || overlayOnMedia) {
                             setZOrderMediaOverlay(true)
                         }
+                        clipToOutline = true
                         setRenderer(renderer)
                         renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
                         glSurfaceViewRef = this

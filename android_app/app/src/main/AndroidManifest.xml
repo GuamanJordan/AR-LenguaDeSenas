@@ -10,6 +10,16 @@
     <!-- Permiso de Micrófono para dictado por voz (Speech to Text) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Visibilidad de paquetes en Android 11+ (API 30+) para servicios e intents de voz -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- Permiso de Vibración para retroalimentación accesible -->
     <uses-permission android:name="android.permission.VIBRATE" />
 

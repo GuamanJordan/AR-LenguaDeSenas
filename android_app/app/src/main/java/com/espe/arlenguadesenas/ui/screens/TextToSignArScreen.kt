@@ -1,7 +1,10 @@
 package com.espe.arlenguadesenas.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -60,6 +63,7 @@ fun TextToSignArScreen(onBack: () -> Unit) {
     var isPlaying by remember { mutableStateOf(true) }
     var speed by remember { mutableStateOf(1.0f) }
     var repeatTrigger by remember { mutableIntStateOf(0) }
+    var isListening by remember { mutableStateOf(false) }
     var voiceStatusMessage by remember { mutableStateOf<String?>(null) }
 
     val translateUseCase = remember(context) {
@@ -69,22 +73,29 @@ fun TextToSignArScreen(onBack: () -> Unit) {
         }
     }
 
-    fun submitTextForTranslation(rawText: String) {
+    fun submitTextForTranslation(rawText: String, fromVoice: Boolean = false) {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return
-        voiceStatusMessage = null
+        voiceStatusMessage = if (fromVoice) "Voz reconocida: \"$trimmed\"" else null
         coroutineScope.launch {
             val matched = translateUseCase?.invoke(trimmed).orEmpty()
             if (matched.isNotEmpty()) {
                 val sequence = matched.map { it.lsecGloss }
-                activeGloss = sequence.first()
-                glossQueue = if (sequence.size > 1) sequence else emptyList()
+                if (sequence.size > 1) {
+                    glossQueue = sequence
+                    isPlaying = true
+                } else {
+                    glossQueue = emptyList()
+                    activeGloss = sequence.first()
+                    isPlaying = true
+                    repeatTrigger += 1
+                }
             } else {
                 glossQueue = emptyList()
                 activeGloss = trimmed.uppercase()
+                isPlaying = true
+                repeatTrigger += 1
             }
-            isPlaying = true
-            repeatTrigger += 1
         }
     }
 
@@ -92,16 +103,62 @@ fun TextToSignArScreen(onBack: () -> Unit) {
         SpeechRecognizerHelper(
             context = context,
             onTextResult = { recognized ->
+                isListening = false
                 if (recognized.isNotBlank()) {
-                    submitTextForTranslation(recognized)
+                    submitTextForTranslation(recognized, fromVoice = true)
                 } else {
                     voiceStatusMessage = "No se detectó voz"
                 }
             },
             onError = { errorMsg ->
+                isListening = false
                 voiceStatusMessage = errorMsg
+            },
+            onPartialResult = { partial ->
+                voiceStatusMessage = "Escuchando: \"$partial\""
+            },
+            onListeningChanged = { listening ->
+                isListening = listening
             }
         )
+    }
+
+    val speechIntentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        isListening = false
+        if (result.resultCode == Activity.RESULT_OK) {
+            val recognized = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (recognized.isNotEmpty()) {
+                submitTextForTranslation(recognized, fromVoice = true)
+            } else {
+                voiceStatusMessage = "No se detectó voz"
+            }
+        } else if (voiceStatusMessage == "Escuchando...") {
+            voiceStatusMessage = null
+        }
+    }
+
+    fun startVoiceCapture() {
+        if (isListening) {
+            speechHelper.stopListening()
+            voiceStatusMessage = "Procesando voz..."
+            return
+        }
+        voiceStatusMessage = "Escuchando..."
+        val started = speechHelper.startListening()
+        if (!started) {
+            try {
+                speechIntentLauncher.launch(speechHelper.buildRecognizeIntent())
+            } catch (_: ActivityNotFoundException) {
+                isListening = false
+                voiceStatusMessage = "Reconocimiento de voz no disponible en este dispositivo"
+            }
+        }
     }
 
     DisposableEffect(speechHelper) {
@@ -122,8 +179,7 @@ fun TextToSignArScreen(onBack: () -> Unit) {
     ) { granted ->
         hasAudioPermission = granted
         if (granted) {
-            voiceStatusMessage = "Escuchando..."
-            speechHelper.startListening()
+            startVoiceCapture()
         } else {
             voiceStatusMessage = "Permiso de micrófono requerido"
         }
@@ -329,13 +385,18 @@ fun TextToSignArScreen(onBack: () -> Unit) {
                 SpeechInputBar(
                     onSendText = { text -> submitTextForTranslation(text) },
                     onStartVoice = {
-                        if (hasAudioPermission) {
-                            voiceStatusMessage = "Escuchando..."
-                            speechHelper.startListening()
+                        val grantedNow = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        hasAudioPermission = grantedNow
+                        if (grantedNow) {
+                            startVoiceCapture()
                         } else {
                             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
+                    isListening = isListening,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }

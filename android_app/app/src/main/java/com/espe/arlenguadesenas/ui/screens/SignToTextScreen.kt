@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.espe.arlenguadesenas.ar.AnchorPosition
 import com.espe.arlenguadesenas.ar.Hand3DViewer
 import com.espe.arlenguadesenas.ui.components.AccessibleButton
 import com.espe.arlenguadesenas.ui.components.CameraPreview
@@ -286,22 +287,29 @@ fun SignToTextScreen(
                 }
             }
 
-            // 4. Réplica 3D en Vivo en la Esquina (PiP) con Significado en Tiempo Real
+            // 4. Réplica 3D en Vivo en la Esquina (PiP) con encuadre de torso/manos sobre cámara
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 12.dp, bottom = 145.dp)
-                    .size(width = 140.dp, height = 185.dp),
+                    .size(width = 144.dp, height = 192.dp),
                 shape = RoundedCornerShape(18.dp),
                 color = Color(0xEE101218),
                 border = BorderStroke(2.dp, Color(0xFF64B5F6)),
                 shadowElevation = 12.dp
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(2.dp)
+                ) {
                     Hand3DViewer(
                         activeGloss = detectedGloss,
                         isPlaying = true,
                         speed = 1.0f,
+                        overlayOnMedia = true,
+                        initialScale = 1.34f,
+                        anchorOffset = AnchorPosition(0f, -0.30f, 0f),
                         modifier = Modifier.fillMaxSize()
                     )
 
