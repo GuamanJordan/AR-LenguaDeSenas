@@ -15,7 +15,7 @@
 
     <!-- Requerimientos de Realidad Aumentada (ARCore) -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-feature android:name="android.hardware.camera.ar" android:required="true" />
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
 
     <application
         android:name=".ArLsecApplication"
@@ -28,10 +28,10 @@
         android:theme="@style/Theme.ARLenguaDeSenas"
         tools:targetApi="31">
 
-        <!-- Metadatos de Google ARCore -->
+        <!-- Metadatos de Google ARCore (opcional para permitir fallback a cámara/estudio 3D) -->
         <meta-data
             android:name="com.google.ar.core"
-            android:value="required"
+            android:value="optional"
             tools:replace="android:value" />
 
         <activity
