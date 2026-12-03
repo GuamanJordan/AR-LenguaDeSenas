@@ -1,6 +1,7 @@
 package com.espe.arlenguadesenas.ar
 
 import android.opengl.GLES20
+import com.espe.arlenguadesenas.domain.model.LsecVocabulary
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import javax.microedition.khronos.egl.EGLConfig
@@ -33,6 +34,11 @@ class Hand3DRenderer : GLSurfaceView.Renderer {
     var isPlaying: Boolean = true
     var playbackSpeed: Float = 1.0f
     private var animationTime: Float = 0f
+
+    /** Reinicia la animación de la seña actual desde el principio. */
+    fun restart() {
+        animationTime = 0f
+    }
 
     // Shader IDs
     private var program: Int = 0
@@ -179,7 +185,8 @@ class Hand3DRenderer : GLSurfaceView.Renderer {
      * Replicación de las señas enseñadas en el video de GioSEÑAS y CONADIS.
      */
     private fun applyHumanSignAnimation(matrix: FloatArray, gloss: String, t: Float) {
-        val upper = gloss.uppercase().trim()
+        // Coincidencia exacta con el vocabulario (evita que "SI" o "NO" disparen otras señas)
+        val upper = LsecVocabulary.find(gloss)?.gloss ?: ""
         when {
             // 1. HOLA (LSEC): Saludo frontal oscilante
             upper.contains("HOLA") || upper.contains("SALUDO") -> {

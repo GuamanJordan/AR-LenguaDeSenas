@@ -36,7 +36,7 @@ fun SpeechInputBar(
             value = textState,
             onValueChange = { textState = it },
             modifier = Modifier.weight(1f),
-            placeholder = { Text("Escriba o hable...") }
+            placeholder = { Text("Escriba o use el micrófono") }
         )
         IconButton(onClick = {
             if (textState.isNotBlank()) {

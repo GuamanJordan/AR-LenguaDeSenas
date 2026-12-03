@@ -12,10 +12,12 @@ import com.espe.arlenguadesenas.ui.theme.ARLenguaDeSenasTheme
 class MainActivity : ComponentActivity() {
 
     private lateinit var ttsHelper: TextToSpeechHelper
+    private lateinit var settingsStore: SettingsStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ttsHelper = TextToSpeechHelper(this)
+        settingsStore = SettingsStore(this)
 
         setContent {
             ARLenguaDeSenasTheme {
@@ -30,16 +32,25 @@ class MainActivity : ComponentActivity() {
                     "home" -> HomeScreen(
                         onNavigateToSignToText = { currentScreen = "sign_to_text" },
                         onNavigateToTextToSign = { currentScreen = "text_to_sign" },
-                        onNavigateToDictionary = { currentScreen = "dictionary" }
+                        onNavigateToDictionary = { currentScreen = "dictionary" },
+                        onNavigateToSettings = { currentScreen = "settings" }
                     )
                     "sign_to_text" -> SignToTextScreen(
                         onBack = { currentScreen = "home" },
-                        onSpeakResult = { text -> ttsHelper.speak(text) }
+                        onSpeakResult = { text -> ttsHelper.speak(text) },
+                        autoSpeak = settingsStore.autoSpeak,
+                        hapticEnabled = settingsStore.hapticEnabled,
+                        showTeamTools = settingsStore.teamToolsEnabled
                     )
                     "text_to_sign" -> TextToSignArScreen(
                         onBack = { currentScreen = "home" }
                     )
                     "dictionary" -> DictionaryScreen(
+                        onBack = { currentScreen = "home" },
+                        onSpeak = { text -> ttsHelper.speak(text) }
+                    )
+                    "settings" -> SettingsScreen(
+                        store = settingsStore,
                         onBack = { currentScreen = "home" }
                     )
                 }

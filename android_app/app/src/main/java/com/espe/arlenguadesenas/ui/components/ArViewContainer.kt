@@ -15,6 +15,7 @@ fun ArViewContainer(
     activeGloss: String,
     isPlaying: Boolean = true,
     speed: Float = 1.0f,
+    replayKey: Int = 0,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -22,6 +23,7 @@ fun ArViewContainer(
             activeGloss = activeGloss,
             isPlaying = isPlaying,
             speed = speed,
+            replayKey = replayKey,
             modifier = Modifier.fillMaxSize()
         )
     }

@@ -29,7 +29,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.espe.arlenguadesenas.ar.Hand3DViewer
+import com.espe.arlenguadesenas.domain.model.LsecVocabulary
 import com.espe.arlenguadesenas.ui.components.AccessibleButton
 import com.espe.arlenguadesenas.ui.components.CameraPreview
 import com.espe.arlenguadesenas.ui.components.ConfidenceBadge
@@ -52,7 +55,10 @@ import com.espe.arlenguadesenas.vision.TemporalVotingBuffer
 @Composable
 fun SignToTextScreen(
     onBack: () -> Unit,
-    onSpeakResult: (String) -> Unit
+    onSpeakResult: (String) -> Unit,
+    autoSpeak: Boolean = false,
+    hapticEnabled: Boolean = true,
+    showTeamTools: Boolean = false
 ) {
     val context = LocalContext.current
     var hasCameraPermission by remember {
@@ -77,30 +83,14 @@ fun SignToTextScreen(
     var isTestModeActive by remember { mutableStateOf(false) }
     var isTrainingStudioOpen by remember { mutableStateOf(false) }
     var detectedGloss by remember { mutableStateOf("MUESTRE SU MANO A LA CÁMARA") }
-    var confidence by remember { mutableStateOf(0.85f) }
+    var confidence by remember { mutableStateOf(0f) }
+    val haptic = LocalHapticFeedback.current
     var currentLandmarks by remember { mutableStateOf(FloatArray(63)) }
     var isHandPresent by remember { mutableStateOf(false) }
 
     val votingBuffer = remember { TemporalVotingBuffer(windowSize = 5) }
 
-    val testGreetings = remember {
-        listOf(
-            "HOLA",
-            "BUENOS DÍAS",
-            "BUENAS TARDES",
-            "BUENAS NOCHES",
-            "CHAO",
-            "¿CÓMO ESTÁS?",
-            "MUCHO GUSTO",
-            "GRACIAS",
-            "POR FAVOR",
-            "DE NADA",
-            "AYUDA",
-            "SÍ",
-            "NO",
-            "TE QUIERO"
-        )
-    }
+    val testGreetings = remember { LsecVocabulary.signs.map { it.gloss } }
 
     val handAnalyzer = remember(context) {
         HandLandmarkerHelper(context, isFrontCamera = useFrontCamera) { rawLandmarks, predictedSign, prob, _ ->
@@ -120,6 +110,14 @@ fun SignToTextScreen(
     val trainingManager = remember(context, handAnalyzer) {
         LsecTrainingManager(context, handAnalyzer.neuralClassifier).also {
             handAnalyzer.trainingManager = it
+        }
+    }
+
+    // Aviso táctil y lectura automática al reconocer una seña del vocabulario
+    LaunchedEffect(detectedGloss) {
+        if (isHandPresent && LsecVocabulary.find(detectedGloss) != null) {
+            if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (autoSpeak) onSpeakResult(detectedGloss)
         }
     }
 
@@ -171,6 +169,7 @@ fun SignToTextScreen(
                         )
                     }
 
+                    if (showTeamTools) {
                     // Botón para Abrir Estudio de Entrenamiento y Calibración Guiado (5 Segundos)
                     Surface(
                         color = Color(0xFF00C853),
@@ -223,6 +222,8 @@ fun SignToTextScreen(
                         }
                     }
 
+                    }
+
                     // Botón alternar cámara
                     IconButton(
                         onClick = { useFrontCamera = !useFrontCamera },
@@ -239,7 +240,7 @@ fun SignToTextScreen(
                 }
 
                 // Panel desplegable del Modo de Prueba (simulación y verificación automática)
-                if (isTestModeActive) {
+                if (showTeamTools && isTestModeActive) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         color = Color(0xDD0D1117),
@@ -349,7 +350,9 @@ fun SignToTextScreen(
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                ConfidenceBadge(confidence = confidence)
+                if (isHandPresent) {
+                    ConfidenceBadge(confidence = confidence)
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = detectedGloss,
@@ -395,7 +398,7 @@ fun SignToTextScreen(
         }
 
         // Modal de Calibración y Entrenamiento Guiado (5 Segundos)
-        if (isTrainingStudioOpen) {
+        if (showTeamTools && isTrainingStudioOpen) {
             LsecTrainingStudioSheet(
                 trainingManager = trainingManager,
                 isHandDetected = isHandPresent,

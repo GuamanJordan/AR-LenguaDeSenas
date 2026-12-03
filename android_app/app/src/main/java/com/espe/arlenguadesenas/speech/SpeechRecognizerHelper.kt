@@ -23,6 +23,9 @@ class SpeechRecognizerHelper(
         }
     }
 
+    /** Falso si el dispositivo no tiene reconocimiento de voz disponible. */
+    val isAvailable: Boolean get() = recognizer != null
+
     fun startListening() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

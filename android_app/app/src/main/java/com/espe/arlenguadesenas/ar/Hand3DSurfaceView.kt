@@ -20,13 +20,15 @@ fun Hand3DViewer(
     activeGloss: String,
     isPlaying: Boolean = true,
     speed: Float = 1.0f,
+    replayKey: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val renderer = remember { Hand3DRenderer() }
 
     // Actualizar parámetros reactivos del renderizador
-    LaunchedEffect(activeGloss) {
+    LaunchedEffect(activeGloss, replayKey) {
         renderer.activeGloss = activeGloss
+        renderer.restart()
     }
     LaunchedEffect(isPlaying) {
         renderer.isPlaying = isPlaying

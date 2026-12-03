@@ -12,7 +12,8 @@ import com.espe.arlenguadesenas.ui.components.AccessibleButton
 fun HomeScreen(
     onNavigateToSignToText: () -> Unit,
     onNavigateToTextToSign: () -> Unit,
-    onNavigateToDictionary: () -> Unit
+    onNavigateToDictionary: () -> Unit,
+    onNavigateToSettings: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -50,6 +51,13 @@ fun HomeScreen(
             text = "3. Diccionario LSEC",
             contentDescription = "Consultar vocabulario y señas del corpus ecuatoriano",
             onClick = onNavigateToDictionary
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+
+        AccessibleButton(
+            text = "4. Ajustes",
+            contentDescription = "Abrir ajustes de accesibilidad",
+            onClick = onNavigateToSettings
         )
     }
 }
