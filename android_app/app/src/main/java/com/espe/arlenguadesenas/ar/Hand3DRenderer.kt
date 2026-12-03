@@ -1,313 +1,383 @@
 package com.espe.arlenguadesenas.ar
 
-import android.opengl.GLES20
-import com.espe.arlenguadesenas.domain.model.LsecVocabulary
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.opengl.GLUtils
+import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.util.Log
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * Renderizador OpenGL ES 2.0 con sombreado de tono de piel humana (Subsurface Scattering wrap light),
- * control orbital 360° y animación cinemática para el vocabulario oficial de la
- * Lengua de Señas Ecuatoriana (LSEC - GioSEÑAS y Diccionario Gabriel Román CONADIS).
+ * Renderizador OpenGL ES 3.0 con GPU Linear Blend Skinning (54 huesos) para el avatar humano
+ * 3D detallado ("Escultura Detallada"), iluminación de estudio de 3 puntos, rotación orbital 360°,
+ * soporte de fondo transparente para Realidad Aumentada sobre cámara y animación de señas LSEC.
  */
-class Hand3DRenderer : GLSurfaceView.Renderer {
+class Hand3DRenderer(
+    private val context: Context,
+    private val transparentBackground: Boolean = false
+) : GLSurfaceView.Renderer {
 
-    private lateinit var handMesh: Hand3DMesh
+    private val rig = Avatar3DRig()
+
+    private var vaoId: Int = 0
+    private val vboIds = IntArray(6)
+    private var textureId: Int = 0
+    private var hasTexture: Boolean = false
+    private var indexCount: Int = 0
+    private var indexGlType: Int = GLES30.GL_UNSIGNED_INT
 
     private val modelMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val projectionMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
-    // Parámetros orbitales 360°
-    var rotationX: Float = 8f
-    var rotationY: Float = 0f
-    var scale: Float = 0.95f
+    // Parámetros orbitales 360° y anclaje espacial (accedidos desde hilo UI y hilo GL)
+    @Volatile var rotationX: Float = 4f
+    @Volatile var rotationY: Float = 0f
+    @Volatile var scale: Float = 1.0f
+    @Volatile var anchorX: Float = 0f
+    @Volatile var anchorY: Float = -0.22f
+    @Volatile var anchorZ: Float = 0f
 
     // Estado y animación
-    var activeGloss: String = "HOLA"
-    var isPlaying: Boolean = true
-    var playbackSpeed: Float = 1.0f
+    @Volatile var activeGloss: String = "HOLA"
+    @Volatile var isPlaying: Boolean = true
+    @Volatile var playbackSpeed: Float = 1.0f
+    @Volatile private var resetRequested: Boolean = false
     private var animationTime: Float = 0f
+    private var lastFrameNanos: Long = 0L
 
-    /** Reinicia la animación de la seña actual desde el principio. */
-    fun restart() {
-        animationTime = 0f
+    fun resetAnimation() {
+        resetRequested = true
     }
 
-    // Shader IDs
     private var program: Int = 0
-    private var aPositionHandle: Int = 0
-    private var aNormalHandle: Int = 0
-    private var uMVPMatrixHandle: Int = 0
-    private var uModelMatrixHandle: Int = 0
-    private var uSkinColorHandle: Int = 0
-    private var uLightPosHandle: Int = 0
+    private var uMVPMatrixHandle: Int = -1
+    private var uModelMatrixHandle: Int = -1
+    private var uBoneMatricesHandle: Int = -1
+    private var uBaseColorHandle: Int = -1
+    private var uHasTextureHandle: Int = -1
+    private var uBaseColorTexHandle: Int = -1
 
-    // Vertex Shader con normales y posición en espacio de mundo
-    private val vertexShaderCode = """
+    private val vertexShaderCode = """#version 300 es
+        layout(location = 0) in vec3 aPosition;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in uvec4 aJoints;
+        layout(location = 3) in vec4 aWeights;
+        layout(location = 4) in vec2 aUv;
+
         uniform mat4 uMVPMatrix;
         uniform mat4 uModelMatrix;
-        attribute vec4 aPosition;
-        attribute vec3 aNormal;
-        varying vec3 vNormal;
-        varying vec3 vPosition;
+        uniform mat4 uBoneMatrices[54];
+
+        out vec3 vNormal;
+        out vec3 vWorldPos;
+        out vec2 vUv;
 
         void main() {
-            gl_Position = uMVPMatrix * aPosition;
-            vPosition = vec3(uModelMatrix * aPosition);
-            vNormal = normalize(mat3(uModelMatrix) * aNormal);
+            vUv = aUv;
+            mat4 skinMat = aWeights.x * uBoneMatrices[aJoints.x]
+                         + aWeights.y * uBoneMatrices[aJoints.y]
+                         + aWeights.z * uBoneMatrices[aJoints.z]
+                         + aWeights.w * uBoneMatrices[aJoints.w];
+
+            vec4 localPos = skinMat * vec4(aPosition, 1.0);
+            vec3 localNorm = mat3(skinMat) * aNormal;
+
+            gl_Position = uMVPMatrix * localPos;
+            vWorldPos = vec3(uModelMatrix * localPos);
+            vNormal = normalize(mat3(uModelMatrix) * localNorm);
         }
     """.trimIndent()
 
-    // Fragment Shader con modelo de piel humana (Wrap Diffuse + Specular suave)
-    private val fragmentShaderCode = """
+    private val fragmentShaderCode = """#version 300 es
         precision mediump float;
-        uniform vec4 uSkinColor;
-        uniform vec3 uLightPos;
-        varying vec3 vNormal;
-        varying vec3 vPosition;
+
+        uniform vec3 uBaseColor;
+        uniform bool uHasTexture;
+        uniform sampler2D uBaseColorTex;
+        in vec3 vNormal;
+        in vec3 vWorldPos;
+        in vec2 vUv;
+
+        out vec4 fragColor;
 
         void main() {
-            vec3 normal = normalize(vNormal);
-            vec3 lightDir = normalize(uLightPos - vPosition);
-            vec3 viewDir = normalize(-vPosition);
-            
-            // Subsurface wrap lighting para piel orgánica (evita sombras negras duras)
-            float wrap = 0.35;
-            float diff = max(0.0, (dot(normal, lightDir) + wrap) / (1.0 + wrap));
-            
-            // Tono base cálido y tono de sombra carmesí tenue
-            vec3 ambientColor = vec3(0.42, 0.32, 0.28);
-            vec3 diffuseLight = diff * vec3(1.0, 0.96, 0.90);
-            
-            // Reflejo especular tenue de piel humana
-            vec3 reflectDir = reflect(-lightDir, normal);
-            float spec = pow(max(dot(viewDir, reflectDir), 0.0), 12.0) * 0.18;
-            
-            vec3 finalColor = (ambientColor + diffuseLight) * uSkinColor.rgb + vec3(spec);
-            gl_FragColor = vec4(finalColor, 1.0);
+            // Color del modelo PBR (textura) o gris de escultura si el modelo no trae color
+            vec3 albedo = uHasTexture ? texture(uBaseColorTex, vUv).rgb : uBaseColor;
+            vec3 n = normalize(vNormal);
+            vec3 viewDir = normalize(vec3(0.0, 1.08, 2.95) - vWorldPos);
+
+            // Iluminación de estudio de 3 puntos (clave cálida + relleno frío + contorno)
+            vec3 keyDir = normalize(vec3(1.8, 2.6, 2.4));
+            vec3 fillDir = normalize(vec3(-2.0, 1.1, 1.6));
+            vec3 rimDir = normalize(vec3(0.0, 1.8, -2.2));
+
+            float keyDiff = max(dot(n, keyDir), 0.0);
+            float fillDiff = max(dot(n, fillDir), 0.0);
+            float hemi = n.y * 0.5 + 0.5;
+
+            vec3 ambient = mix(vec3(0.18, 0.20, 0.25), vec3(0.34, 0.36, 0.40), hemi);
+            vec3 diffuse = keyDiff * vec3(0.95, 0.93, 0.89)
+                         + fillDiff * vec3(0.32, 0.38, 0.48);
+
+            vec3 halfVec = normalize(keyDir + viewDir);
+            float spec = pow(max(dot(n, halfVec), 0.0), 28.0) * 0.22;
+
+            float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * max(dot(n, rimDir) * 0.5 + 0.5, 0.2) * 0.30;
+
+            // La piel y la ropa con textura brillan menos que la escultura gris
+            float specScale = uHasTexture ? 0.35 : 1.0;
+            vec3 finalColor = (ambient + diffuse) * albedo + vec3(spec * specScale) + rim * vec3(0.75, 0.86, 1.0);
+            fragColor = vec4(clamp(finalColor, 0.0, 1.0), 1.0);
         }
     """.trimIndent()
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES20.glClearColor(0.08f, 0.09f, 0.12f, 1.0f) // Fondo oscuro de estudio
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        GLES20.glEnable(GLES20.GL_CULL_FACE)
-        GLES20.glCullFace(GLES20.GL_BACK)
+        if (transparentBackground) {
+            GLES30.glClearColor(0f, 0f, 0f, 0f)
+        } else {
+            GLES30.glClearColor(0.08f, 0.09f, 0.12f, 1.0f)
+        }
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_CULL_FACE)
+        GLES30.glCullFace(GLES30.GL_BACK)
 
-        handMesh = Hand3DMesh()
-
-        val vertexShader = loadShader(GLES20.GL_VERTEX_SHADER, vertexShaderCode)
-        val fragmentShader = loadShader(GLES20.GL_FRAGMENT_SHADER, fragmentShaderCode)
-
-        program = GLES20.glCreateProgram().also {
-            GLES20.glAttachShader(it, vertexShader)
-            GLES20.glAttachShader(it, fragmentShader)
-            GLES20.glLinkProgram(it)
+        val avatarData = try {
+            Avatar3DAssetCache.getOrLoad(context)
+        } catch (e: Exception) {
+            Log.e("Avatar3DRenderer", "Error cargando el avatar, usando malla de respaldo", e)
+            buildFallbackMeshData()
         }
 
-        aPositionHandle = GLES20.glGetAttribLocation(program, "aPosition")
-        aNormalHandle = GLES20.glGetAttribLocation(program, "aNormal")
-        uMVPMatrixHandle = GLES20.glGetUniformLocation(program, "uMVPMatrix")
-        uModelMatrixHandle = GLES20.glGetUniformLocation(program, "uModelMatrix")
-        uSkinColorHandle = GLES20.glGetUniformLocation(program, "uSkinColor")
-        uLightPosHandle = GLES20.glGetUniformLocation(program, "uLightPos")
+        val vertexShader = loadShader(GLES30.GL_VERTEX_SHADER, vertexShaderCode)
+        val fragmentShader = loadShader(GLES30.GL_FRAGMENT_SHADER, fragmentShaderCode)
+
+        program = GLES30.glCreateProgram().also {
+            GLES30.glAttachShader(it, vertexShader)
+            GLES30.glAttachShader(it, fragmentShader)
+            GLES30.glLinkProgram(it)
+            val linkStatus = IntArray(1)
+            GLES30.glGetProgramiv(it, GLES30.GL_LINK_STATUS, linkStatus, 0)
+            if (linkStatus[0] == 0) {
+                Log.e("Avatar3DRenderer", "Error enlazando programa GL: ${GLES30.glGetProgramInfoLog(it)}")
+            }
+        }
+
+        uMVPMatrixHandle = GLES30.glGetUniformLocation(program, "uMVPMatrix")
+        uModelMatrixHandle = GLES30.glGetUniformLocation(program, "uModelMatrix")
+        uBoneMatricesHandle = GLES30.glGetUniformLocation(program, "uBoneMatrices")
+        uBaseColorHandle = GLES30.glGetUniformLocation(program, "uBaseColor")
+        uHasTextureHandle = GLES30.glGetUniformLocation(program, "uHasTexture")
+        uBaseColorTexHandle = GLES30.glGetUniformLocation(program, "uBaseColorTex")
+
+        uploadMeshToGpu(avatarData)
+        lastFrameNanos = System.nanoTime()
+    }
+
+    private fun uploadMeshToGpu(data: GlbAvatarData) {
+        indexCount = data.indexCount
+        indexGlType = data.indexGlType
+
+        val vaos = IntArray(1)
+        GLES30.glGenVertexArrays(1, vaos, 0)
+        vaoId = vaos[0]
+        GLES30.glGenBuffers(6, vboIds, 0)
+
+        GLES30.glBindVertexArray(vaoId)
+
+        // 0: Positions (vec3 float)
+        val posBuf = data.toPositionBuffer()
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboIds[0])
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.positions.size * 4, posBuf, GLES30.GL_STATIC_DRAW)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, 0)
+
+        // 1: Normals (vec3 float)
+        val normBuf = data.toNormalBuffer()
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboIds[1])
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.normals.size * 4, normBuf, GLES30.GL_STATIC_DRAW)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, 12, 0)
+
+        // 2: Joint indices (uvec4 unsigned short)
+        val jointBuf = data.toJointBuffer()
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboIds[2])
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.jointIndices.size * 2, jointBuf, GLES30.GL_STATIC_DRAW)
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glVertexAttribIPointer(2, 4, GLES30.GL_UNSIGNED_SHORT, 8, 0)
+
+        // 3: Joint weights (vec4 float)
+        val weightBuf = data.toWeightBuffer()
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboIds[3])
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.jointWeights.size * 4, weightBuf, GLES30.GL_STATIC_DRAW)
+        GLES30.glEnableVertexAttribArray(3)
+        GLES30.glVertexAttribPointer(3, 4, GLES30.GL_FLOAT, false, 16, 0)
+
+        // 4: Index buffer
+        val idxBuf = data.toIndexByteBuffer()
+        val idxBytes = if (data.indicesInt != null) data.indicesInt.size * 4 else (data.indicesShort?.size ?: 0) * 2
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, vboIds[4])
+        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, idxBytes, idxBuf, GLES30.GL_STATIC_DRAW)
+
+        // 5: Coordenadas de textura (vec2 float), si el modelo trae color
+        val uvBuf = data.toUvBuffer()
+        if (uvBuf != null) {
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboIds[5])
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.uvs!!.size * 4, uvBuf, GLES30.GL_STATIC_DRAW)
+            GLES30.glEnableVertexAttribArray(4)
+            GLES30.glVertexAttribPointer(4, 2, GLES30.GL_FLOAT, false, 8, 0)
+        } else {
+            GLES30.glDisableVertexAttribArray(4)
+            GLES30.glVertexAttrib2f(4, 0f, 0f)
+        }
+
+        GLES30.glBindVertexArray(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        hasTexture = uvBuf != null && uploadBaseColorTexture(data.baseColorImage)
+    }
+
+    /** Decodifica la imagen de color del GLB y la sube como textura con mipmaps. */
+    private fun uploadBaseColorTexture(imageBytes: ByteArray?): Boolean {
+        if (imageBytes == null) return false
+        val bitmap = try {
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+        } catch (e: OutOfMemoryError) {
+            // Teléfonos con poca memoria: reintentar a la mitad de resolución
+            BitmapFactory.decodeByteArray(
+                imageBytes, 0, imageBytes.size,
+                BitmapFactory.Options().apply { inSampleSize = 2 }
+            )
+        } ?: run {
+            Log.e("Avatar3DRenderer", "No se pudo decodificar la textura del avatar")
+            return false
+        }
+
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        textureId = ids[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+        // glTF usa el origen arriba a la izquierda, igual que el Bitmap: no hace falta voltear.
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        bitmap.recycle()
+        return true
+    }
+
+    private fun buildFallbackMeshData(): GlbAvatarData {
+        val mesh = Hand3DMesh()
+        val vCount = mesh.vertexBuffer.capacity() / 3
+        val pos = FloatArray(vCount * 3)
+        val norm = FloatArray(vCount * 3)
+        mesh.vertexBuffer.rewind()
+        mesh.vertexBuffer.get(pos)
+        mesh.normalBuffer.rewind()
+        mesh.normalBuffer.get(norm)
+        // Desplazar malla de respaldo hacia arriba para encuadrar igual que el torso
+        for (i in 0 until vCount) {
+            pos[i * 3 + 1] += 1.05f
+        }
+        val idx = ShortArray(mesh.indexCount)
+        mesh.indexBuffer.rewind()
+        mesh.indexBuffer.get(idx)
+
+        val joints = ShortArray(vCount * 4)
+        val weights = FloatArray(vCount * 4)
+        for (i in 0 until vCount) {
+            weights[i * 4] = 1f
+        }
+        return GlbAvatarData(
+            positions = pos,
+            normals = norm,
+            jointIndices = joints,
+            jointWeights = weights,
+            indicesInt = null,
+            indicesShort = idx,
+            indexCount = mesh.indexCount,
+            indexGlType = GLES30.GL_UNSIGNED_SHORT
+        )
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        GLES20.glViewport(0, 0, width, height)
-        val aspect = width.toFloat() / height.toFloat()
-        Matrix.perspectiveM(projectionMatrix, 0, 42f, aspect, 0.5f, 25f)
+        val safeHeight = height.coerceAtLeast(1)
+        GLES30.glViewport(0, 0, width, safeHeight)
+        val aspect = width.toFloat() / safeHeight.toFloat()
+        Matrix.perspectiveM(projectionMatrix, 0, 42f, aspect, 0.25f, 25f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-        GLES20.glUseProgram(program)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        GLES30.glUseProgram(program)
 
-        if (isPlaying) {
-            animationTime += 0.038f * playbackSpeed
+        val now = System.nanoTime()
+        val dt = if (lastFrameNanos > 0L) ((now - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f) else 0.016f
+        lastFrameNanos = now
+
+        if (resetRequested) {
+            animationTime = 0f
+            resetRequested = false
         }
 
-        // Cámara orbital centrada con margen vertical para no colisionar con la UI superior
+        if (isPlaying) {
+            animationTime += dt * playbackSpeed
+        }
+
+        rig.evaluateSignAnimation(activeGloss, animationTime)
+
         Matrix.setLookAtM(
             viewMatrix, 0,
-            0f, -0.05f, 4.3f / scale.coerceIn(0.5f, 2.5f),
-            0f, -0.05f, 0f,
+            // Distancia suficiente para que las manos en alto (p. ej. HOLA) queden dentro del cuadro
+            0f, 1.08f, 2.95f / scale.coerceIn(0.5f, 2.5f),
+            0f, 1.02f, 0f,
             0f, 1f, 0f
         )
 
-        // Matriz de modelo base
+        // Rotación orbital centrada en el torso (y = 1.15 m) + desplazamiento de anclaje
         Matrix.setIdentityM(modelMatrix, 0)
-
-        // Desplazamiento anatómico hacia el centro-bajo de la pantalla
-        Matrix.translateM(modelMatrix, 0, 0f, -0.22f, 0f)
-
-        // 1. Rotación interactiva 360° del usuario
+        Matrix.translateM(modelMatrix, 0, anchorX, anchorY + 1.15f, anchorZ)
         Matrix.rotateM(modelMatrix, 0, rotationX, 1f, 0f, 0f)
         Matrix.rotateM(modelMatrix, 0, rotationY, 0f, 1f, 0f)
+        Matrix.translateM(modelMatrix, 0, 0f, -1.15f, 0f)
 
-        // 2. Animación fluida de la seña LSEC correspondiente
-        applyHumanSignAnimation(modelMatrix, activeGloss, animationTime)
-
-        // Calcular MVP
         Matrix.multiplyMM(mvpMatrix, 0, viewMatrix, 0, modelMatrix, 0)
         Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, mvpMatrix, 0)
 
-        GLES20.glUniformMatrix4fv(uMVPMatrixHandle, 1, false, mvpMatrix, 0)
-        GLES20.glUniformMatrix4fv(uModelMatrixHandle, 1, false, modelMatrix, 0)
-
-        // Luz superior izquierda natural
-        GLES20.glUniform3f(uLightPosHandle, 2.2f, 4.0f, 3.2f)
-
-        // Tono de piel humana natural cálido
-        GLES20.glUniform4f(uSkinColorHandle, 0.89f, 0.67f, 0.52f, 1.0f)
-
-        GLES20.glEnableVertexAttribArray(aPositionHandle)
-        GLES20.glVertexAttribPointer(aPositionHandle, 3, GLES20.GL_FLOAT, false, 12, handMesh.vertexBuffer)
-
-        GLES20.glEnableVertexAttribArray(aNormalHandle)
-        GLES20.glVertexAttribPointer(aNormalHandle, 3, GLES20.GL_FLOAT, false, 12, handMesh.normalBuffer)
-
-        GLES20.glDrawElements(GLES20.GL_TRIANGLES, handMesh.indexCount, GLES20.GL_UNSIGNED_SHORT, handMesh.indexBuffer)
-
-        GLES20.glDisableVertexAttribArray(aPositionHandle)
-        GLES20.glDisableVertexAttribArray(aNormalHandle)
-    }
-
-    /**
-     * Aplica cinemática y transformaciones anatómicas según la seña de LSEC ecuatoriana.
-     * Replicación de las señas enseñadas en el video de GioSEÑAS y CONADIS.
-     */
-    private fun applyHumanSignAnimation(matrix: FloatArray, gloss: String, t: Float) {
-        // Coincidencia exacta con el vocabulario (evita que "SI" o "NO" disparen otras señas)
-        val upper = LsecVocabulary.find(gloss)?.gloss ?: ""
-        when {
-            // 1. HOLA (LSEC): Saludo frontal oscilante
-            upper.contains("HOLA") || upper.contains("SALUDO") -> {
-                val waveZ = (sin(t.toDouble() * 4.2) * 18.0).toFloat()
-                val waveY = (sin(t.toDouble() * 4.2) * 6.0).toFloat()
-                Matrix.rotateM(matrix, 0, waveZ, 0f, 0f, 1f)
-                Matrix.rotateM(matrix, 0, waveY, 0f, 1f, 0f)
-            }
-
-            // 2. BUENOS DÍAS (LSEC): Mano que emerge del pecho y asciende suavemente (amanecer)
-            upper.contains("BUENOS DÍAS") || upper.contains("BUENO DIA") || upper.contains("DIAS") -> {
-                val cycle = (sin(t.toDouble() * 2.8)).toFloat()
-                val riseY = cycle * 0.22f
-                val riseX = cycle * 0.15f
-                val tiltZ = cycle * 12.0f
-                Matrix.translateM(matrix, 0, riseX, riseY, 0f)
-                Matrix.rotateM(matrix, 0, tiltZ, 0f, 0f, 1f)
-            }
-
-            // 3. BUENAS TARDES (LSEC): Descenso suave en ángulo diagonal (atardecer sobre el horizonte)
-            upper.contains("BUENAS TARDES") || upper.contains("TARDES") -> {
-                val cycle = sin(t.toDouble() * 2.5).toFloat()
-                val moveX = cycle * 0.20f
-                val moveY = -abs(cycle) * 0.20f
-                val incline = 16.0f + (cycle * 14.0).toFloat()
-                Matrix.translateM(matrix, 0, moveX, moveY, 0f)
-                Matrix.rotateM(matrix, 0, incline, 1f, 0f, 0.4f)
-            }
-
-            // 4. BUENAS NOCHES (LSEC): Cobertura envolvente hacia abajo (noche)
-            upper.contains("BUENAS NOCHES") || upper.contains("NOCHES") -> {
-                val cycle = sin(t.toDouble() * 2.4).toFloat()
-                val dipY = -abs(cycle) * 0.20f
-                val foldX = (cycle * 24.0).toFloat()
-                Matrix.translateM(matrix, 0, 0f, dipY, 0f)
-                Matrix.rotateM(matrix, 0, foldX, 1f, 0f, 0f)
-            }
-
-            // 5. CHAO / ADIÓS (LSEC): Despedida oscilante rápida
-            upper.contains("CHAO") || upper.contains("ADIÓS") || upper.contains("ADIOS") -> {
-                val waveZ = (sin(t.toDouble() * 5.2) * 22.0).toFloat()
-                Matrix.rotateM(matrix, 0, waveZ, 0f, 0f, 1f)
-            }
-
-            // 6. ¿CÓMO ESTÁS? (LSEC): Giro interrogativo con palma hacia arriba
-            upper.contains("ESTAS") || upper.contains("ESTÁS") || upper.contains("COMO") -> {
-                val rockY = (sin(t.toDouble() * 3.5) * 24.0).toFloat()
-                val tiltX = (cos(t.toDouble() * 3.5) * 12.0).toFloat()
-                Matrix.rotateM(matrix, 0, tiltX, 1f, 0f, 0f)
-                Matrix.rotateM(matrix, 0, rockY, 0f, 1f, 0f)
-            }
-
-            // 7. MUCHO GUSTO (LSEC): Frotación circular armónica sobre el pecho
-            upper.contains("GUSTO") -> {
-                val cx = (cos(t.toDouble() * 3.2) * 0.14).toFloat()
-                val cy = (sin(t.toDouble() * 3.2) * 0.14).toFloat()
-                Matrix.translateM(matrix, 0, cx, cy, 0f)
-            }
-
-            // 8. GRACIAS (LSEC): Extensión suave desde la barbilla hacia el frente
-            upper.contains("GRACIAS") -> {
-                val cycle = (sin(t.toDouble() * 3.0)).toFloat()
-                val moveZ = (cycle * 0.28).toFloat()
-                val dipX = (cycle * 18.0).toFloat()
-                Matrix.translateM(matrix, 0, 0f, 0f, moveZ)
-                Matrix.rotateM(matrix, 0, dipX, 1f, 0f, 0f)
-            }
-
-            // 9. POR FAVOR (LSEC): Movimiento en el centro del pecho
-            upper.contains("POR-FAVOR") || upper.contains("FAVOR") -> {
-                val cy = (sin(t.toDouble() * 2.8) * 0.12).toFloat()
-                val cx = (cos(t.toDouble() * 2.8) * 0.08).toFloat()
-                Matrix.translateM(matrix, 0, cx, cy, 0f)
-            }
-
-            // 10. DE NADA (LSEC): Desprendimiento hacia adelante
-            upper.contains("DE NADA") || upper.contains("NADA") -> {
-                val cycle = (sin(t.toDouble() * 3.2)).toFloat()
-                val moveZ = cycle * 0.24f
-                val rotY = cycle * 14.0f
-                Matrix.translateM(matrix, 0, 0f, 0f, moveZ)
-                Matrix.rotateM(matrix, 0, rotY, 0f, 1f, 0f)
-            }
-
-            // 11. AYUDA (LSEC): Impulso vertical y frontal hacia arriba
-            upper.contains("AYUDAR") || upper.contains("AYUDA") -> {
-                val pushY = (sin(t.toDouble() * 3.4) * 0.22).toFloat()
-                val pushZ = (sin(t.toDouble() * 3.4) * 0.18).toFloat()
-                Matrix.translateM(matrix, 0, 0f, pushY, pushZ)
-            }
-
-            // 12. SÍ (AFIRMACIÓN - LSEC): Asentimiento vertical
-            upper.contains("SI") || upper.contains("SÍ") -> {
-                val nodX = (sin(t.toDouble() * 4.8) * 22.0).toFloat()
-                Matrix.rotateM(matrix, 0, nodX, 1f, 0f, 0f)
-            }
-
-            // 13. NO (NEGACIÓN - LSEC): Negación horizontal pendular
-            upper.contains("NO") -> {
-                val shakeY = (sin(t.toDouble() * 5.6) * 20.0).toFloat()
-                Matrix.rotateM(matrix, 0, shakeY, 0f, 1f, 0f)
-            }
-
-            // 14. TE QUIERO / AMOR (LSEC): Pulsación y acercamiento
-            upper.contains("QUIERO") || upper.contains("AMOR") -> {
-                val pulse = (sin(t.toDouble() * 3.8) * 0.15).toFloat()
-                Matrix.translateM(matrix, 0, 0f, 0f, pulse)
-            }
-
-            else -> {
-                // Flotación y respiración sutil
-                val breathY = (sin(t.toDouble() * 1.8) * 0.05).toFloat()
-                Matrix.translateM(matrix, 0, 0f, breathY, 0f)
-            }
+        GLES30.glUniformMatrix4fv(uMVPMatrixHandle, 1, false, mvpMatrix, 0)
+        GLES30.glUniformMatrix4fv(uModelMatrixHandle, 1, false, modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(uBoneMatricesHandle, Avatar3DRig.BONE_COUNT, false, rig.skinMatrices, 0)
+        GLES30.glUniform3f(uBaseColorHandle, 0.80f, 0.83f, 0.88f)
+        GLES30.glUniform1i(uHasTextureHandle, if (hasTexture) 1 else 0)
+        if (hasTexture) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+            GLES30.glUniform1i(uBaseColorTexHandle, 0)
         }
+
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, indexGlType, 0)
+        GLES30.glBindVertexArray(0)
     }
 
     private fun loadShader(type: Int, shaderCode: String): Int {
-        return GLES20.glCreateShader(type).also { shader ->
-            GLES20.glShaderSource(shader, shaderCode)
-            GLES20.glCompileShader(shader)
+        return GLES30.glCreateShader(type).also { shader ->
+            GLES30.glShaderSource(shader, shaderCode)
+            GLES30.glCompileShader(shader)
+            val compiled = IntArray(1)
+            GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, compiled, 0)
+            if (compiled[0] == 0) {
+                Log.e("Avatar3DRenderer", "Error compilando shader: ${GLES30.glGetShaderInfoLog(shader)}")
+            }
         }
     }
 }

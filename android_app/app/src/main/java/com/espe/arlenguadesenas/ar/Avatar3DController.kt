@@ -10,8 +10,13 @@ class Avatar3DController {
         private set
     var playbackSpeed = 1.0f
         private set
+    var activeGloss: String = "HOLA"
+        private set
+    var repeatCounter: Int = 0
+        private set
 
     fun playSignAnimation(clipName: String) {
+        activeGloss = clipName
         currentState = PlaybackState.PLAYING
     }
 
@@ -25,6 +30,11 @@ class Avatar3DController {
         if (currentState == PlaybackState.PAUSED) {
             currentState = PlaybackState.PLAYING
         }
+    }
+
+    fun repeat() {
+        repeatCounter += 1
+        currentState = PlaybackState.PLAYING
     }
 
     fun setSpeed(speed: Float) {

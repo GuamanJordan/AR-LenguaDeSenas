@@ -1,7 +1,10 @@
 package com.espe.arlenguadesenas.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -12,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,31 +33,40 @@ import com.espe.arlenguadesenas.ui.components.SpeechInputBar
 import kotlinx.coroutines.delay
 
 /** Tiempo base que dura cada seña de una secuencia, a velocidad normal. */
-private const val SIGN_DURATION_MS = 2600L
+private const val SIGN_DURATION_MS = 2200L
 
 /**
- * Pantalla de Texto/Voz a Señas (LSEC).
- * El usuario escribe o dicta una frase; se convierte en una secuencia de señas del
- * vocabulario y la mano 3D las reproduce una tras otra, con pausa, repetir y velocidad.
+ * Pantalla de Texto/Voz a Señas 3D (LSEC).
+ * El usuario escribe o dicta una frase; se convierte en una secuencia de señas del vocabulario
+ * y el avatar humano 3D (54 huesos) las reproduce una tras otra, con pausa, repetir y velocidad.
+ * Puede verse en modo Realidad Aumentada sobre la cámara (anclaje por toque) o en modo Estudio 3D.
  */
 @Composable
 fun TextToSignArScreen(onBack: () -> Unit) {
     val context = LocalContext.current
 
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    var isArModeEnabled by remember { mutableStateOf(hasCameraPermission) }
     var activeGloss by remember { mutableStateOf("HOLA") }
     var sequence by remember { mutableStateOf(listOf("HOLA")) }
-    var playToken by remember { mutableStateOf(0) }
-    var replayKey by remember { mutableStateOf(0) }
+    var playToken by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(true) }
     var speed by remember { mutableStateOf(1.0f) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var repeatTrigger by remember { mutableIntStateOf(0) }
     var isListening by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
 
     // Reproduce la secuencia seña por seña; respeta pausa y velocidad.
     LaunchedEffect(playToken) {
+        if (playToken == 0) return@LaunchedEffect
         for (gloss in sequence) {
             activeGloss = gloss
-            replayKey++
+            repeatTrigger += 1
             var elapsed = 0L
             while (elapsed < SIGN_DURATION_MS) {
                 delay(100)
@@ -65,82 +78,124 @@ fun TextToSignArScreen(onBack: () -> Unit) {
     fun playSequence(glosses: List<String>) {
         sequence = glosses
         isPlaying = true
-        playToken++
+        playToken += 1
     }
 
-    fun handleText(text: String) {
-        val result = LsecVocabulary.translate(text)
+    fun handleText(rawText: String, fromVoice: Boolean = false) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return
+        val result = LsecVocabulary.translate(trimmed)
+        val heard = if (fromVoice) "Voz reconocida: \"$trimmed\"" else null
         if (result.signs.isEmpty()) {
-            message = "Todavía no tengo esa seña. Prueba con: Hola, Gracias, Por favor, Ayuda."
+            message = listOfNotNull(
+                heard,
+                "Todavía no tengo esa seña. Prueba con: Hola, Gracias, Por favor, Ayuda."
+            ).joinToString("\n")
             return
         }
-        message = if (result.unknownWords.isEmpty()) {
-            null
-        } else {
-            "Sin seña por ahora: " + result.unknownWords.joinToString(", ")
-        }
+        val unknown = if (result.unknownWords.isEmpty()) null
+        else "Sin seña por ahora: " + result.unknownWords.joinToString(", ")
+        message = listOfNotNull(heard, unknown).joinToString("\n").ifEmpty { null }
         playSequence(result.signs.map { it.gloss })
     }
 
-    val recognizer = remember(context) {
+    val speechHelper = remember(context) {
         SpeechRecognizerHelper(
             context = context,
-            onTextResult = { text ->
+            onTextResult = { recognized ->
                 isListening = false
-                if (text.isBlank()) {
-                    message = "No se entendió. Intenta de nuevo o escribe el mensaje."
+                if (recognized.isNotBlank()) {
+                    handleText(recognized, fromVoice = true)
                 } else {
-                    handleText(text)
+                    message = "No se entendió. Intenta de nuevo o escribe el mensaje."
                 }
             },
-            onError = {
+            onError = { errorMsg ->
                 isListening = false
-                message = "No se pudo escuchar. Intenta de nuevo o escribe el mensaje."
+                message = errorMsg
+            },
+            onPartialResult = { partial ->
+                message = "Escuchando: \"$partial\""
+            },
+            onListeningChanged = { listening ->
+                isListening = listening
             }
         )
     }
-    DisposableEffect(recognizer) {
-        onDispose { recognizer.destroy() }
+
+    // Respaldo: si el teléfono no permite el reconocedor directo, se abre el dictado del sistema.
+    val speechIntentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        isListening = false
+        if (result.resultCode == Activity.RESULT_OK) {
+            val recognized = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (recognized.isNotEmpty()) {
+                handleText(recognized, fromVoice = true)
+            } else {
+                message = "No se entendió. Intenta de nuevo o escribe el mensaje."
+            }
+        } else if (message == "Escuchando…") {
+            message = null
+        }
     }
 
-    fun startVoice() {
-        if (!recognizer.isAvailable) {
-            message = "Este teléfono no tiene dictado por voz. Escribe el mensaje."
+    fun startVoiceCapture() {
+        if (isListening) {
+            speechHelper.stopListening()
+            message = "Procesando voz…"
             return
         }
-        isListening = true
         message = "Escuchando…"
-        recognizer.startListening()
+        val started = speechHelper.startListening()
+        if (!started) {
+            try {
+                speechIntentLauncher.launch(speechHelper.buildRecognizeIntent())
+            } catch (_: ActivityNotFoundException) {
+                isListening = false
+                message = "Este teléfono no tiene dictado por voz. Escribe el mensaje."
+            }
+        }
     }
 
-    val micPermissionLauncher = rememberLauncherForActivityResult(
+    DisposableEffect(speechHelper) {
+        onDispose { speechHelper.destroy() }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPermission = granted
+        isArModeEnabled = granted
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            startVoice()
+            startVoiceCapture()
         } else {
             message = "Sin permiso de micrófono. Puedes escribir el mensaje."
         }
     }
 
-    fun onMicClick() {
-        val granted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) startVoice() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Visor 3D interactivo 360°
+        // 1. Avatar 3D interactivo 360° (modo RA sobre cámara o Estudio 3D)
         ArViewContainer(
             activeGloss = activeGloss,
             isPlaying = isPlaying,
             speed = speed,
-            replayKey = replayKey,
+            repeatTrigger = repeatTrigger,
+            isArModeEnabled = isArModeEnabled,
+            hasCameraPermission = hasCameraPermission,
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Barra superior con regreso y vocabulario
+        // 2. Barra superior: regreso, seña actual, selector RA/Estudio y vocabulario
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -155,7 +210,10 @@ fun TextToSignArScreen(onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -163,22 +221,68 @@ fun TextToSignArScreen(onBack: () -> Unit) {
                             tint = Color.White
                         )
                     }
-                    Text(
-                        text = "Seña: $activeGloss",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
-                    )
+                    Column {
+                        Text(
+                            text = "Seña: $activeGloss",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFFFFCC80),
+                            maxLines = 1
+                        )
+                        if (sequence.size > 1) {
+                            val position = (sequence.indexOf(activeGloss) + 1).coerceAtLeast(1)
+                            Text(
+                                text = "$position de ${sequence.size}",
+                                color = Color(0xFFB8B8B8),
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
                 }
-                if (sequence.size > 1) {
-                    val position = (sequence.indexOf(activeGloss) + 1).coerceAtLeast(1)
-                    Text(
-                        text = "$position de ${sequence.size}",
-                        color = Color(0xFFB8B8B8),
-                        fontSize = 14.sp
-                    )
+
+                Surface(
+                    color = if (isArModeEnabled && hasCameraPermission) Color(0xFF00897B) else Color(0x33FFFFFF),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.clickable {
+                        if (!isArModeEnabled) {
+                            if (hasCameraPermission) {
+                                isArModeEnabled = true
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        } else {
+                            isArModeEnabled = false
+                        }
+                    }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.ViewInAr,
+                            contentDescription = "Alternar modo Realidad Aumentada",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isArModeEnabled && hasCameraPermission) "RA Cámara" else "Estudio 3D",
+                            color = Color.White,
+                            fontSize = 14.sp
+                        )
+                    }
                 }
             }
 
+            if (isArModeEnabled && hasCameraPermission) {
+                Text(
+                    text = "Toca la pantalla para ubicar al avatar",
+                    color = Color(0xFFB8B8B8),
+                    fontSize = 14.sp
+                )
+            }
+
+            // Vocabulario del MVP: tocar una seña la reproduce
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,7 +293,7 @@ fun TextToSignArScreen(onBack: () -> Unit) {
                 LsecVocabulary.signs.forEach { sign ->
                     val isSelected = sign.gloss == activeGloss
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF),
                         modifier = Modifier.clickable {
                             message = null
@@ -208,48 +312,55 @@ fun TextToSignArScreen(onBack: () -> Unit) {
         }
 
         // 3. Mensajes, controles y entrada de texto o voz
-        Column(
+        Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp)
+                .fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         ) {
-            message?.let { text ->
-                Surface(
-                    color = Color(0xEE1E1E1E),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .fillMaxWidth()
-                ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 12.dp)
+            ) {
+                message?.let { text ->
                     Text(
                         text = text,
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(12.dp)
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                     )
                 }
+
+                AvatarControlsBar(
+                    isPlaying = isPlaying,
+                    currentSpeed = speed,
+                    onTogglePlay = { isPlaying = !isPlaying },
+                    onRepeat = {
+                        // Repite la secuencia completa desde la primera seña
+                        playSequence(sequence)
+                    },
+                    onSpeedChange = { newSpeed -> speed = newSpeed }
+                )
+
+                SpeechInputBar(
+                    onSendText = { text -> handleText(text) },
+                    onStartVoice = {
+                        val grantedNow = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (grantedNow) {
+                            startVoiceCapture()
+                        } else {
+                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    isListening = isListening,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
             }
-
-            AvatarControlsBar(
-                isPlaying = isPlaying,
-                currentSpeed = speed,
-                onTogglePlay = { isPlaying = !isPlaying },
-                onRepeat = {
-                    // Repite la secuencia completa desde la primera seña
-                    playSequence(sequence)
-                },
-                onSpeedChange = { newSpeed -> speed = newSpeed }
-            )
-
-            SpeechInputBar(
-                onSendText = { text ->
-                    if (text.isNotBlank()) handleText(text)
-                },
-                onStartVoice = { if (!isListening) onMicClick() },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
         }
     }
 }

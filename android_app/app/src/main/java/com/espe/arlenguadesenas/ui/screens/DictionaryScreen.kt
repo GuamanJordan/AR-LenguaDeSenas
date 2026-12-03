@@ -142,7 +142,7 @@ private fun SignDetailDialog(
                         activeGloss = sign.gloss,
                         isPlaying = true,
                         speed = 1.0f,
-                        replayKey = replayKey,
+                        repeatTrigger = replayKey,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

@@ -10,12 +10,22 @@
     <!-- Permiso de Micrófono para dictado por voz (Speech to Text) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Visibilidad de paquetes en Android 11+ (API 30+) para servicios e intents de voz -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- Permiso de Vibración para retroalimentación accesible -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Requerimientos de Realidad Aumentada (ARCore) -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-feature android:name="android.hardware.camera.ar" android:required="true" />
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
 
     <application
         android:name=".ArLsecApplication"
@@ -28,10 +38,10 @@
         android:theme="@style/Theme.ARLenguaDeSenas"
         tools:targetApi="31">
 
-        <!-- Metadatos de Google ARCore -->
+        <!-- Metadatos de Google ARCore (opcional para permitir fallback a cámara/estudio 3D) -->
         <meta-data
             android:name="com.google.ar.core"
-            android:value="required"
+            android:value="optional"
             tools:replace="android:value" />
 
         <activity
