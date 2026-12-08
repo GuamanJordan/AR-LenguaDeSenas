@@ -37,7 +37,6 @@ android {
         debug {
             val isUxPreview = providers.gradleProperty("lsecPreview").isPresent
             applicationIdSuffix = if (isUxPreview) ".debug.uxpreview" else ".debug"
-            if (isUxPreview) resValue("string", "app_name", "LSEC Comunica (Pruebas)")
             isDebuggable = true
         }
     }
