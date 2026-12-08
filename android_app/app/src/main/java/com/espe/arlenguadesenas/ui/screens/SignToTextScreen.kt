@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.espe.arlenguadesenas.ar.AnchorPosition
@@ -61,25 +60,32 @@ fun SignToTextScreen(
                 modifier = Modifier.padding(insets)
             )
         } else {
-            Column(
-                Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = LsecPanelShape
+            BoxWithConstraints(Modifier.fillMaxSize().padding(insets)) {
+                val illustrationHeight = (maxHeight * 0.36f).coerceIn(165.dp, 300.dp)
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    LsecIcon(R.drawable.lsec_ic_camera_permission, null, Modifier.padding(26.dp).size(58.dp))
-                }
-                Text("Permite usar la cámara", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
-                Text("La cámara detecta tus manos para reconocer una seña.", textAlign = TextAlign.Center)
-                Button(
-                    onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                ) {
-                    Text("Permitir cámara")
+                    Text("Permite usar la cámara", style = MaterialTheme.typography.headlineLarge)
+                    Text("La cámara detecta tus manos para reconocer una seña.")
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().height(illustrationHeight),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = LsecPanelShape
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            LsecIcon(R.drawable.lsec_ic_camera_permission, null, Modifier.size(86.dp))
+                        }
+                    }
+                    Button(
+                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                    ) {
+                        LsecIcon(R.drawable.lsec_ic_camera, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Permitir cámara")
+                    }
                 }
             }
         }
@@ -123,8 +129,8 @@ private fun RecognitionContent(
             }
         }
     }
-    val trainer = remember(context, analyzer) {
-        if (analyzer.isAvailable) {
+    val trainer = remember(context, analyzer, showTeamTools) {
+        if (showTeamTools) {
             LsecTrainingManager(context, analyzer.neuralClassifier).also { analyzer.trainingManager = it }
         } else {
             null
@@ -284,7 +290,7 @@ private fun RecognitionContent(
     }
 
     if (trainer != null && showTeamTools && showTraining) {
-        LsecTrainingStudioSheet(trainer, handPresent) {
+        LsecTrainingStudioSheet(trainer, handPresent, isTrackingAvailable = analyzer.isAvailable) {
             trainer.resetState()
             showTraining = false
         }

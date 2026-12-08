@@ -21,7 +21,8 @@ import java.util.concurrent.Executors
 fun CameraPreview(
     modifier: Modifier = Modifier,
     useFrontCamera: Boolean = false,
-    analyzer: ImageAnalysis.Analyzer? = null
+    analyzer: ImageAnalysis.Analyzer? = null,
+    useSurfaceView: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -72,7 +73,12 @@ fun CameraPreview(
         factory = { ctx ->
             PreviewView(ctx).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                // Un avatar OpenGL superpuesto necesita la cámara en una superficie independiente.
+                implementationMode = if (useSurfaceView) {
+                    PreviewView.ImplementationMode.PERFORMANCE
+                } else {
+                    PreviewView.ImplementationMode.COMPATIBLE
+                }
                 previewViewRef = this
             }
         }

@@ -43,7 +43,7 @@ fun ArViewContainer(
         if (showCameraBackdrop) {
             CameraPreview(
                 useFrontCamera = false,
-                analyzer = null,
+                useSurfaceView = true,
                 modifier = Modifier.fillMaxSize()
             )
         }

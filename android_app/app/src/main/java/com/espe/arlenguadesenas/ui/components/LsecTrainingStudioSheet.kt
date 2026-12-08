@@ -25,6 +25,7 @@ import java.text.NumberFormat
 fun LsecTrainingStudioSheet(
     trainingManager: LsecTrainingManager,
     isHandDetected: Boolean,
+    isTrackingAvailable: Boolean,
     onDismiss: () -> Unit
 ) {
     val selected by trainingManager.selectedSign.collectAsState()
@@ -90,9 +91,11 @@ fun LsecTrainingStudioSheet(
                         is CalibrationState.Idle -> {
                             Text(selected.title, style = MaterialTheme.typography.titleLarge)
                             LsecBadge(if (selected.isBimanual) "2 manos" else "1 mano")
-                            Text(selected.description)
-                            selected.steps.forEach { step -> Text("• $step") }
-                            HandTrackingStatus(isHandDetected)
+                            if (isTrackingAvailable) {
+                                HandTrackingStatus(isHandDetected)
+                            } else {
+                                LsecBadge("Seguimiento no disponible en este dispositivo")
+                            }
                             Button(
                                 onClick = { trainingManager.startCountdown() },
                                 enabled = isHandDetected,
@@ -100,6 +103,9 @@ fun LsecTrainingStudioSheet(
                             ) {
                                 Text("Grabar 5 segundos")
                             }
+                            HorizontalDivider()
+                            Text(selected.description)
+                            selected.steps.forEach { step -> Text(step, style = MaterialTheme.typography.bodyMedium) }
                         }
                         is CalibrationState.Countdown -> {
                             LsecIcon(R.drawable.lsec_ic_timer, null, tint = MaterialTheme.colorScheme.primary)
