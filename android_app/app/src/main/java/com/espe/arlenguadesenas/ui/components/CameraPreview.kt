@@ -1,9 +1,11 @@
 package com.espe.arlenguadesenas.ui.components
 
+import android.util.Log
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,11 +17,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 
-/**
- * Componente CameraX optimizado para alto rendimiento (60 FPS) y baja latencia.
- * Configura la resolución de análisis a 480x640 para minimizar el uso de memoria
- * y evitar pausas de Garbage Collection en dispositivos móviles.
- */
 @Composable
 fun CameraPreview(
     modifier: Modifier = Modifier,
@@ -28,55 +25,46 @@ fun CameraPreview(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            cameraExecutor.shutdown()
-        }
-    }
+    DisposableEffect(useFrontCamera, previewViewRef, lifecycleOwner, analyzer) {
+        val view = previewViewRef ?: return@DisposableEffect onDispose {}
+        val future = ProcessCameraProvider.getInstance(context)
+        val executor = analyzer?.let { Executors.newSingleThreadExecutor() }
+        var disposed = false
+        var provider: ProcessCameraProvider? = null
+        var useCases = emptyArray<UseCase>()
 
-    LaunchedEffect(useFrontCamera, previewViewRef, lifecycleOwner) {
-        val previewView = previewViewRef ?: return@LaunchedEffect
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-        cameraProviderFuture.addListener({
-            try {
-                val cameraProvider = cameraProviderFuture.get()
-
-                val preview = Preview.Builder().build().also {
-                    it.setSurfaceProvider(previewView.surfaceProvider)
+        future.addListener({
+            if (!disposed) {
+                try {
+                    val cameraProvider = future.get()
+                    val preview = Preview.Builder().build().apply { setSurfaceProvider(view.surfaceProvider) }
+                    val analysis = if (analyzer != null && executor != null) {
+                        ImageAnalysis.Builder()
+                            .setTargetResolution(Size(480, 640))
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                            .build()
+                            .apply { setAnalyzer(executor, analyzer) }
+                    } else {
+                        null
+                    }
+                    val camera = if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                    provider = cameraProvider
+                    useCases = listOfNotNull(preview, analysis).toTypedArray()
+                    cameraProvider.bindToLifecycle(lifecycleOwner, camera, *useCases)
+                } catch (error: Exception) {
+                    Log.e("CameraPreview", "No se pudo abrir la cámara", error)
                 }
-
-                val cameraSelector = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                }
-
-                // Resolución optimizada a 480x640: ideal para MediaPipe Tasks sin sobrecargar CPU
-                val imageAnalysis = ImageAnalysis.Builder()
-                    .setTargetResolution(Size(480, 640))
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                    .build()
-
-                analyzer?.let {
-                    imageAnalysis.setAnalyzer(cameraExecutor, it)
-                }
-
-                cameraProvider.unbindAll()
-                cameraProvider.bindToLifecycle(
-                    lifecycleOwner,
-                    cameraSelector,
-                    preview,
-                    imageAnalysis
-                )
-                android.util.Log.i("CameraPreview", "Camera bound successfully to lifecycle without stuttering")
-            } catch (e: Exception) {
-                android.util.Log.e("CameraPreview", "Error binding camera", e)
             }
         }, ContextCompat.getMainExecutor(context))
+
+        onDispose {
+            disposed = true
+            provider?.unbind(*useCases)
+            executor?.shutdown()
+        }
     }
 
     AndroidView(
@@ -84,10 +72,9 @@ fun CameraPreview(
         factory = { ctx ->
             PreviewView(ctx).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
-                implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 previewViewRef = this
             }
-        },
-        update = { /* Estable: no rebind en cada recomposición */ }
+        }
     )
 }

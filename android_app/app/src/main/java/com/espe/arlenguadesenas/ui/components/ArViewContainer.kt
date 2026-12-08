@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.espe.arlenguadesenas.ar.ArSceneManager
+import com.espe.arlenguadesenas.ar.AnchorPosition
 import com.espe.arlenguadesenas.ar.Hand3DViewer
 
 /**
@@ -53,7 +54,8 @@ fun ArViewContainer(
             speed = speed,
             transparentBackground = showCameraBackdrop,
             repeatTrigger = repeatTrigger,
-            anchorOffset = anchorOffset,
+            initialScale = if (showCameraBackdrop) 1f else 1.42f,
+            anchorOffset = if (showCameraBackdrop) anchorOffset else AnchorPosition(0f, -0.27f, 0f),
             onAnchorTap = if (showCameraBackdrop) {
                 { x, y, width, height ->
                     anchorOffset = sceneManager.placeAnchorAt(x, y, width, height)

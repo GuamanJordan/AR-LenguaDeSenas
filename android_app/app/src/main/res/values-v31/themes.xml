@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.ARLenguaDeSenas" parent="Theme.ARLenguaDeSenas.Base">
+        <item name="android:windowSplashScreenBackground">@color/lsec_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_lsec_launcher</item>
+    </style>
+</resources>

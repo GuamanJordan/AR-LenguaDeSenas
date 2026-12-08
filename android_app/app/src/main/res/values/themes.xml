@@ -1,6 +1,8 @@
 <resources>
-    <style name="Theme.ARLenguaDeSenas" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#002171</item>
-        <item name="android:navigationBarColor">#121212</item>
+    <style name="Theme.ARLenguaDeSenas.Base" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/lsec_launcher_background</item>
+        <item name="android:statusBarColor">@color/lsec_launcher_background</item>
+        <item name="android:navigationBarColor">@color/lsec_launcher_background</item>
     </style>
+    <style name="Theme.ARLenguaDeSenas" parent="Theme.ARLenguaDeSenas.Base" />
 </resources>

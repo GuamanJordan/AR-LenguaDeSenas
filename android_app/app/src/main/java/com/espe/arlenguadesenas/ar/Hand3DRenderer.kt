@@ -142,7 +142,7 @@ class Hand3DRenderer(
         if (transparentBackground) {
             GLES30.glClearColor(0f, 0f, 0f, 0f)
         } else {
-            GLES30.glClearColor(0.08f, 0.09f, 0.12f, 1.0f)
+            GLES30.glClearColor(0.125f, 0.161f, 0.263f, 1.0f)
         }
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)

@@ -246,17 +246,20 @@ class LsecTrainingManager(
     private var recordStartTime = 0L
     private val recordDurationMs = 5000L
 
+    @Synchronized
     fun selectSign(guide: LsecSignGuide) {
         _selectedSign.value = guide
         _state.value = CalibrationState.Idle
         currentSamples.clear()
     }
 
+    @Synchronized
     fun startCountdown() {
         currentSamples.clear()
         _state.value = CalibrationState.Countdown(3)
     }
 
+    @Synchronized
     fun updateCountdown(seconds: Int) {
         if (seconds > 0) {
             _state.value = CalibrationState.Countdown(seconds)
@@ -270,7 +273,8 @@ class LsecTrainingManager(
      * Invocado por HandLandmarkerHelper en cada frame de cámara analizado.
      * Si la grabación de 5 segundos está activa, agrega el vector de 128 características.
      */
-    fun onNewFrame(h1: FloatArray, h2: FloatArray?) {
+    @Synchronized
+    fun onNewFrame(h1: FloatArray?, h2: FloatArray?) {
         val currentState = _state.value
         if (currentState is CalibrationState.Recording) {
             val elapsed = System.currentTimeMillis() - recordStartTime
@@ -278,8 +282,8 @@ class LsecTrainingManager(
             val remainingSec = (remainingMs / 1000f).coerceAtLeast(0f)
 
             // Validar que la mano tenga datos reales detectados
-            val hasPoints = h1.any { it != 0f }
-            if (hasPoints) {
+            val hasPoints = h1 != null && h1.any { it != 0f }
+            if (hasPoints && h1 != null) {
                 val features = buildFeatureVector(h1, h2)
                 currentSamples.add(features)
             }
@@ -309,6 +313,7 @@ class LsecTrainingManager(
     /**
      * Ejecuta el entrenamiento inmediato en el procesador (On-Device SGD Backpropagation).
      */
+    @Synchronized
     fun trainNow(onComplete: (Boolean, String) -> Unit) {
         val capturedCount = currentSamples.size
         if (capturedCount < 5) {
@@ -322,6 +327,7 @@ class LsecTrainingManager(
             val signName = _selectedSign.value.name
             val classIdx = classifier.getClassIndex(signName)
             if (classIdx < 0) {
+                _state.value = CalibrationState.Idle
                 onComplete(false, "Clase no reconocida en el clasificador: $signName")
                 return
             }
@@ -346,6 +352,7 @@ class LsecTrainingManager(
         }
     }
 
+    @Synchronized
     fun resetState() {
         currentSamples.clear()
         _state.value = CalibrationState.Idle

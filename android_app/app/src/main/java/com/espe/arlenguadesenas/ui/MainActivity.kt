@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
             ARLenguaDeSenasTheme {
                 var currentScreen by remember { mutableStateOf("home") }
 
+                var hasStartedHomeEntrance by remember { mutableStateOf(false) }
+
                 // Manejar botón físico/gesto de retroceso del teléfono
                 BackHandler(enabled = currentScreen != "home") {
                     currentScreen = "home"
@@ -33,7 +35,9 @@ class MainActivity : ComponentActivity() {
                         onNavigateToSignToText = { currentScreen = "sign_to_text" },
                         onNavigateToTextToSign = { currentScreen = "text_to_sign" },
                         onNavigateToDictionary = { currentScreen = "dictionary" },
-                        onNavigateToSettings = { currentScreen = "settings" }
+                        onNavigateToSettings = { currentScreen = "settings" },
+                        animateEntrance = !hasStartedHomeEntrance,
+                        onEntranceStarted = { hasStartedHomeEntrance = true }
                     )
                     "sign_to_text" -> SignToTextScreen(
                         onBack = { currentScreen = "home" },

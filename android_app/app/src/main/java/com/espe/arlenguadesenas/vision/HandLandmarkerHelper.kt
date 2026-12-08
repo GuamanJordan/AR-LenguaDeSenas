@@ -28,7 +28,8 @@ class HandLandmarkerHelper(
 ) : ImageAnalysis.Analyzer {
 
     private var handLandmarker: HandLandmarker? = null
-    private var isInitialized = false
+    var isAvailable = false
+        private set
     val neuralClassifier = LsecNeuralClassifier(context)
     var trainingManager: LsecTrainingManager? = null
 
@@ -61,10 +62,11 @@ class HandLandmarkerHelper(
                 .build()
 
             handLandmarker = HandLandmarker.createFromOptions(context, options)
-            isInitialized = true
+            isAvailable = true
         } catch (e: Exception) {
-            e.printStackTrace()
-            isInitialized = false
+            android.util.Log.e("LSEC_VISION", "No se pudo iniciar el detector", e)
+        } catch (error: LinkageError) {
+            android.util.Log.e("LSEC_VISION", "Detector incompatible con el dispositivo", error)
         }
     }
 
@@ -99,7 +101,7 @@ class HandLandmarkerHelper(
                 sourceBitmap
             }
 
-            if (isInitialized && handLandmarker != null) {
+            if (isAvailable && handLandmarker != null) {
                 val mpImage = BitmapImageBuilder(rotatedBitmap).build()
                 val detectionResult = handLandmarker?.detect(mpImage)
 
@@ -143,6 +145,7 @@ class HandLandmarkerHelper(
 
                     onResult(hand1, predictedSign, confidence, timestamp)
                 } else {
+                    trainingManager?.onNewFrame(null, null)
                     android.util.Log.d("LSEC_VISION", "[-] BUSCANDO MANO EN EL ENCUADRE...")
                     onResult(FloatArray(63), "BUSCANDO MANO...", 0.40f, timestamp)
                 }
