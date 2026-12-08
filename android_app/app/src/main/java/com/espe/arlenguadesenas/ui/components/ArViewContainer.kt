@@ -12,7 +12,7 @@ import com.espe.arlenguadesenas.ar.Hand3DViewer
 /**
  * Contenedor de Realidad Aumentada y Visualizador 3D interactivo.
  * En modo RA con cámara activa, proyecta el avatar humano 3D con fondo transparente sobre CameraPreview
- * y permite anclarlo por toque en la escena; si no hay cámara/RA, usa el modo estudio 3D.
+ * y permite moverlo por toque dentro del encuadre; si no hay cámara/RA, usa el modo estudio 3D.
  */
 @Composable
 fun ArViewContainer(
@@ -22,6 +22,9 @@ fun ArViewContainer(
     repeatTrigger: Int = 0,
     isArModeEnabled: Boolean = true,
     hasCameraPermission: Boolean = false,
+    onAvatarFirstFrame: () -> Unit,
+    onCameraStreaming: (Boolean) -> Unit,
+    onCameraFailure: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -44,6 +47,8 @@ fun ArViewContainer(
             CameraPreview(
                 useFrontCamera = false,
                 useSurfaceView = true,
+                onStreaming = onCameraStreaming,
+                onFailure = onCameraFailure,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -53,6 +58,8 @@ fun ArViewContainer(
             isPlaying = isPlaying,
             speed = speed,
             transparentBackground = showCameraBackdrop,
+            overlayOnMedia = true,
+            onFirstFrame = onAvatarFirstFrame,
             repeatTrigger = repeatTrigger,
             initialScale = if (showCameraBackdrop) 1f else 1.42f,
             anchorOffset = if (showCameraBackdrop) anchorOffset else AnchorPosition(0f, -0.27f, 0f),

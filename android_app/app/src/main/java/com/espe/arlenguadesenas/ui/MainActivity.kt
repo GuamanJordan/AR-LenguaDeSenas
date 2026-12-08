@@ -1,6 +1,12 @@
 package com.espe.arlenguadesenas.ui
 
+import android.app.ActivityManager
 import android.os.Bundle
+import android.util.Log
+import com.espe.arlenguadesenas.ar.Avatar3DAssetCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -25,6 +31,22 @@ class MainActivity : ComponentActivity() {
 
                 var hasStartedHomeEntrance by remember { mutableStateOf(false) }
 
+                LaunchedEffect(Unit) {
+                    val device = getSystemService(ActivityManager::class.java)
+                    if (device == null || device.isLowRamDevice ||
+                        device.deviceConfigurationInfo.reqGlEsVersion < 0x00030000
+                    ) return@LaunchedEffect
+                    // Deja que aparezca Inicio antes de preparar la malla fuera del hilo de interfaz.
+                    delay(500)
+                    withContext(Dispatchers.Default) {
+                        try {
+                            Avatar3DAssetCache.getOrLoad(applicationContext)
+                        } catch (error: Exception) {
+                            Log.d("LsecAvatarTiming", "No se pudo preparar la malla por adelantado", error)
+                        }
+                    }
+                }
+
                 // Manejar botón físico/gesto de retroceso del teléfono
                 BackHandler(enabled = currentScreen != "home") {
                     currentScreen = "home"
@@ -34,6 +56,7 @@ class MainActivity : ComponentActivity() {
                     "home" -> HomeScreen(
                         onNavigateToSignToText = { currentScreen = "sign_to_text" },
                         onNavigateToTextToSign = { currentScreen = "text_to_sign" },
+                        onNavigateToCamera = { currentScreen = "avatar_camera" },
                         onNavigateToDictionary = { currentScreen = "dictionary" },
                         onNavigateToSettings = { currentScreen = "settings" },
                         animateEntrance = !hasStartedHomeEntrance,
@@ -46,7 +69,8 @@ class MainActivity : ComponentActivity() {
                         hapticEnabled = settingsStore.hapticEnabled,
                         showTeamTools = settingsStore.teamToolsEnabled
                     )
-                    "text_to_sign" -> TextToSignArScreen(
+                    "text_to_sign", "avatar_camera" -> TextToSignArScreen(
+                        openCameraInitially = currentScreen == "avatar_camera",
                         onBack = { currentScreen = "home" }
                     )
                     "dictionary" -> DictionaryScreen(

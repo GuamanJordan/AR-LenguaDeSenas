@@ -2,6 +2,8 @@ package com.espe.arlenguadesenas.ar
 
 import android.graphics.PixelFormat
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -32,10 +34,19 @@ fun Hand3DViewer(
     repeatTrigger: Int = 0,
     anchorOffset: AnchorPosition = AnchorPosition(0f, -0.22f, 0f),
     onAnchorTap: ((Float, Float, Int, Int) -> Unit)? = null,
+    onFirstFrame: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current.applicationContext
-    val renderer = remember(context, transparentBackground) { Hand3DRenderer(context, transparentBackground) }
+    val firstFrameCallback by rememberUpdatedState(onFirstFrame)
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    // La superficie con alfa también puede dibujar un fondo opaco en Estudio.
+    val renderer = remember(context, overlayOnMedia) {
+        Hand3DRenderer(context, transparentBackground) {
+            mainHandler.post { firstFrameCallback() }
+        }
+    }
+    SideEffect { renderer.clearToTransparent = transparentBackground }
     val lifecycleOwner = LocalLifecycleOwner.current
     var glSurfaceViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
 
@@ -119,17 +130,17 @@ fun Hand3DViewer(
                 }
             }
     ) {
-        key(transparentBackground, overlayOnMedia) {
+        key(renderer) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     GLSurfaceView(ctx).apply {
                         setEGLContextClientVersion(3)
-                        if (transparentBackground) {
+                        if (overlayOnMedia) {
                             setEGLConfigChooser(8, 8, 8, 8, 16, 0)
                             holder.setFormat(PixelFormat.TRANSLUCENT)
                         }
-                        if (transparentBackground || overlayOnMedia) {
+                        if (overlayOnMedia) {
                             setZOrderMediaOverlay(true)
                         }
                         clipToOutline = true

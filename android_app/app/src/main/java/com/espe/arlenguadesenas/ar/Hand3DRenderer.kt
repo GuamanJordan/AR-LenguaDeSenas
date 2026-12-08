@@ -7,6 +7,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.util.Log
+import android.os.SystemClock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
@@ -19,9 +20,14 @@ import javax.microedition.khronos.opengles.GL10
  */
 class Hand3DRenderer(
     private val context: Context,
-    private val transparentBackground: Boolean = false
+    transparentBackground: Boolean = false,
+    private val onFirstFrame: () -> Unit = {}
 ) : GLSurfaceView.Renderer {
 
+    private val rendererCreatedAt = SystemClock.elapsedRealtime()
+    private var firstFramePending = true
+    @Volatile var clearToTransparent = transparentBackground
+    private var appliedTransparency: Boolean? = null
     private val rig = Avatar3DRig()
 
     private var vaoId: Int = 0
@@ -139,11 +145,9 @@ class Hand3DRenderer(
     """.trimIndent()
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        if (transparentBackground) {
-            GLES30.glClearColor(0f, 0f, 0f, 0f)
-        } else {
-            GLES30.glClearColor(0.125f, 0.161f, 0.263f, 1.0f)
-        }
+        val startedAt = SystemClock.elapsedRealtime()
+        firstFramePending = true
+        appliedTransparency = null
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glCullFace(GLES30.GL_BACK)
@@ -155,6 +159,7 @@ class Hand3DRenderer(
             buildFallbackMeshData()
         }
 
+        val meshReadyAt = SystemClock.elapsedRealtime()
         val vertexShader = loadShader(GLES30.GL_VERTEX_SHADER, vertexShaderCode)
         val fragmentShader = loadShader(GLES30.GL_FRAGMENT_SHADER, fragmentShaderCode)
 
@@ -176,7 +181,14 @@ class Hand3DRenderer(
         uHasTextureHandle = GLES30.glGetUniformLocation(program, "uHasTexture")
         uBaseColorTexHandle = GLES30.glGetUniformLocation(program, "uBaseColorTex")
 
+        val shadersReadyAt = SystemClock.elapsedRealtime()
         uploadMeshToGpu(avatarData)
+        val finishedAt = SystemClock.elapsedRealtime()
+        Log.d(
+            "LsecAvatarTiming",
+            "gpu_init transparent=$clearToTransparent mesh_ms=${meshReadyAt - startedAt} " +
+                "shaders_ms=${shadersReadyAt - meshReadyAt} upload_ms=${finishedAt - shadersReadyAt}"
+        )
         lastFrameNanos = System.nanoTime()
     }
 
@@ -317,6 +329,15 @@ class Hand3DRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        val transparent = clearToTransparent
+        if (appliedTransparency != transparent) {
+            if (transparent) {
+                GLES30.glClearColor(0f, 0f, 0f, 0f)
+            } else {
+                GLES30.glClearColor(0.125f, 0.161f, 0.263f, 1.0f)
+            }
+            appliedTransparency = transparent
+        }
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glUseProgram(program)
 
@@ -366,6 +387,11 @@ class Hand3DRenderer(
 
         GLES30.glBindVertexArray(vaoId)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, indexGlType, 0)
+        if (firstFramePending) {
+            firstFramePending = false
+            onFirstFrame()
+            Log.d("LsecAvatarTiming", "first_draw transparent=$clearToTransparent ms=${SystemClock.elapsedRealtime() - rendererCreatedAt}")
+        }
         GLES30.glBindVertexArray(0)
     }
 

@@ -24,6 +24,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
+import com.espe.arlenguadesenas.ar.AvatarCameraSupport
+import com.espe.arlenguadesenas.ar.checkAvatarCameraSupport
+import com.espe.arlenguadesenas.ui.components.AvatarCameraInfo
+import com.espe.arlenguadesenas.ui.components.LsecBadge
+import com.espe.arlenguadesenas.ui.components.rememberAvatarCameraSupport
 import com.espe.arlenguadesenas.domain.model.LsecVocabulary
 import com.espe.arlenguadesenas.speech.SpeechRecognizerHelper
 import com.espe.arlenguadesenas.ui.components.ArViewContainer
@@ -43,7 +48,7 @@ private const val SIGN_DURATION_MS = 2200L
  * Puede verse en modo Realidad Aumentada sobre la cámara (anclaje por toque) o en modo Estudio 3D.
  */
 @Composable
-fun TextToSignArScreen(onBack: () -> Unit) {
+fun TextToSignArScreen(openCameraInitially: Boolean = false, onBack: () -> Unit) {
     val context = LocalContext.current
 
     var hasCameraPermission by remember {
@@ -52,7 +57,12 @@ fun TextToSignArScreen(onBack: () -> Unit) {
         )
     }
 
+    val cameraSupport by rememberAvatarCameraSupport()
     var isArModeEnabled by remember { mutableStateOf(false) }
+    var isCameraStreaming by remember { mutableStateOf(false) }
+    var hasAvatarFrame by remember { mutableStateOf(false) }
+    var cameraProblem by remember { mutableStateOf<String?>(null) }
+    var showCameraInfo by remember { mutableStateOf(false) }
     var activeGloss by remember { mutableStateOf("HOLA") }
     var sequence by remember { mutableStateOf(listOf("HOLA")) }
     var sequencePosition by remember { mutableIntStateOf(0) }
@@ -175,6 +185,29 @@ fun TextToSignArScreen(onBack: () -> Unit) {
     ) { granted ->
         hasCameraPermission = granted
         isArModeEnabled = granted
+        cameraProblem = if (granted) null else
+            "Falta el permiso de cámara. Puedes activarlo en los ajustes de esta app y seguir usando Estudio 3D."
+    }
+
+    fun openCamera() {
+        val support = checkAvatarCameraSupport(context)
+        if (!support.canOpen) {
+            cameraProblem = support.explanation
+            return
+        }
+        cameraProblem = null
+        isCameraStreaming = false
+        hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (hasCameraPermission) {
+            isArModeEnabled = true
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    LaunchedEffect(openCameraInitially) {
+        if (openCameraInitially) openCamera()
     }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
@@ -206,32 +239,59 @@ fun TextToSignArScreen(onBack: () -> Unit) {
                     }
                     OutlinedButton(
                         onClick = {
-                            if (isArModeEnabled || hasCameraPermission) {
-                                isArModeEnabled = !isArModeEnabled
+                            if (cameraMode) {
+                                isArModeEnabled = false
+                                isCameraStreaming = false
                             } else {
-                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                showCameraInfo = true
                             }
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        LsecIcon(if (cameraMode) R.drawable.lsec_ic_camera else R.drawable.lsec_ic_studio, null, Modifier.size(18.dp))
+                        LsecIcon(if (cameraMode) R.drawable.lsec_ic_studio else R.drawable.lsec_ic_camera, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (cameraMode) "Cámara RA" else "Estudio 3D")
+                        Text(if (cameraMode) "Estudio 3D" else "Cámara RA")
                     }
                 }
                 if (cameraMode) {
-                    Text("Toca para ubicar al avatar", style = MaterialTheme.typography.bodyMedium)
+                    LsecBadge(if (isCameraStreaming) "Cámara activa" else "Abriendo cámara…", emphasis = isCameraStreaming)
+                    if (isCameraStreaming && hasAvatarFrame) {
+                        Text("Toca el video para ubicar al avatar", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
-                ArViewContainer(
-                    activeGloss = activeGloss,
-                    isPlaying = isPlaying,
-                    speed = speed,
-                    repeatTrigger = repeatTrigger,
-                    isArModeEnabled = isArModeEnabled,
-                    hasCameraPermission = hasCameraPermission,
-                    modifier = Modifier.fillMaxWidth().height(viewerHeight).clip(LsecPanelShape)
-                )
+                cameraProblem?.let { error ->
+                    Text(
+                        error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                if (cameraSupport == AvatarCameraSupport.NoOpenGl) {
+                    Text(cameraSupport.explanation, style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Box(Modifier.fillMaxWidth().height(viewerHeight).clip(LsecPanelShape)) {
+                        ArViewContainer(
+                            activeGloss = activeGloss,
+                            isPlaying = isPlaying,
+                            speed = speed,
+                            repeatTrigger = repeatTrigger,
+                            isArModeEnabled = isArModeEnabled,
+                            hasCameraPermission = hasCameraPermission,
+                            onAvatarFirstFrame = { hasAvatarFrame = true },
+                            onCameraStreaming = { isCameraStreaming = it },
+                            onCameraFailure = { reason ->
+                                isArModeEnabled = false
+                                isCameraStreaming = false
+                                cameraProblem = reason + " Puedes seguir en Estudio 3D."
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (!hasAvatarFrame) {
+                            LsecBadge("Cargando avatar 3D…", modifier = Modifier.align(Alignment.TopStart).padding(10.dp))
+                        }
+                    }
+                }
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -283,6 +343,12 @@ fun TextToSignArScreen(onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
             }
+        }
+    }
+    if (showCameraInfo) {
+        AvatarCameraInfo(cameraSupport, onDismiss = { showCameraInfo = false }) {
+            showCameraInfo = false
+            openCamera()
         }
     }
 }

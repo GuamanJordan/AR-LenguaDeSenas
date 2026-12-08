@@ -1,6 +1,8 @@
 package com.espe.arlenguadesenas.ui.screens
 
 import com.espe.arlenguadesenas.ui.components.LsecIcon
+import com.espe.arlenguadesenas.ui.components.AvatarCameraInfo
+import com.espe.arlenguadesenas.ui.components.rememberAvatarCameraSupport
 import com.espe.arlenguadesenas.ui.components.LsecPanelShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -12,9 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,11 +39,14 @@ private val CardShape = androidx.compose.foundation.shape.RoundedCornerShape(22.
 fun HomeScreen(
     onNavigateToSignToText: () -> Unit,
     onNavigateToTextToSign: () -> Unit,
+    onNavigateToCamera: () -> Unit,
     onNavigateToDictionary: () -> Unit,
     onNavigateToSettings: () -> Unit,
     animateEntrance: Boolean,
     onEntranceStarted: () -> Unit
 ) {
+    val cameraSupport by rememberAvatarCameraSupport()
+    var showCameraInfo by remember { mutableStateOf(false) }
     val entrance = remember { Animatable(if (animateEntrance) 0f else 1f) }
     LaunchedEffect(Unit) {
         if (animateEntrance) {
@@ -147,7 +150,34 @@ fun HomeScreen(
                         }
                     }
                 }
+                Surface(
+                    onClick = { showCameraInfo = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    shape = CardShape,
+                    border = BorderStroke(1.dp, Outline),
+                    color = RaisedInk,
+                    contentColor = Paper
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LsecIcon(R.drawable.lsec_ic_camera_permission, null, tint = Lilac)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Avatar sobre la cámara", style = MaterialTheme.typography.titleMedium)
+                            Text(cameraSupport.label, style = MaterialTheme.typography.bodyMedium, color = Muted)
+                        }
+                        LsecIcon(R.drawable.lsec_ic_next, null, Modifier.size(18.dp))
+                    }
+                }
             }
+        }
+    }
+    if (showCameraInfo) {
+        AvatarCameraInfo(cameraSupport, onDismiss = { showCameraInfo = false }) {
+            showCameraInfo = false
+            onNavigateToCamera()
         }
     }
 }

@@ -2,6 +2,8 @@ package com.espe.arlenguadesenas.ar
 
 import android.content.Context
 import android.opengl.GLES30
+import android.os.SystemClock
+import android.util.Log
 import org.json.JSONObject
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -87,10 +89,12 @@ object Avatar3DAssetCache {
         cachedAvatar?.let { return it }
         synchronized(this) {
             cachedAvatar?.let { return it }
+            val startedAt = SystemClock.elapsedRealtime()
             val loaded = context.assets.open(assetName).use { stream ->
                 GlbAvatarLoader.load(stream)
             }
             cachedAvatar = loaded
+            Log.d("LsecAvatarTiming", "mesh_prepared ms=${SystemClock.elapsedRealtime() - startedAt}")
             return loaded
         }
     }
@@ -254,6 +258,11 @@ object GlbAvatarLoader {
 
         val result = FloatArray(count * components)
         val bb = ByteBuffer.wrap(rawBytes).order(ByteOrder.LITTLE_ENDIAN)
+        if (stride == tightStride) {
+            bb.position(baseOffset)
+            bb.asFloatBuffer().get(result)
+            return result
+        }
         for (i in 0 until count) {
             val p = baseOffset + i * stride
             for (c in 0 until components) {
@@ -271,27 +280,7 @@ object GlbAvatarLoader {
         accessors: org.json.JSONArray,
         bufferViews: org.json.JSONArray,
         accessorIdx: Int
-    ): FloatArray {
-        val acc = accessors.getJSONObject(accessorIdx)
-        val compType = acc.getInt("componentType")
-        if (compType != COMPONENT_FLOAT) {
-            throw IllegalStateException("Se esperaba FLOAT en accessor $accessorIdx, recibido $compType")
-        }
-        val count = acc.getInt("count")
-        val bv = bufferViews.getJSONObject(acc.getInt("bufferView"))
-        val baseOffset = binOffset + bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
-        val stride = bv.optInt("byteStride", 12).let { if (it <= 0) 12 else it }
-
-        val result = FloatArray(count * 3)
-        val bb = ByteBuffer.wrap(rawBytes).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in 0 until count) {
-            val p = baseOffset + i * stride
-            result[i * 3 + 0] = bb.getFloat(p)
-            result[i * 3 + 1] = bb.getFloat(p + 4)
-            result[i * 3 + 2] = bb.getFloat(p + 8)
-        }
-        return result
-    }
+    ): FloatArray = readFloatAccessor(rawBytes, binOffset, accessors, bufferViews, accessorIdx, 3)
 
     private fun readIndicesAccessor(
         rawBytes: ByteArray,
@@ -311,16 +300,26 @@ object GlbAvatarLoader {
             COMPONENT_UNSIGNED_INT -> {
                 val stride = bv.optInt("byteStride", 4).let { if (it <= 0) 4 else it }
                 val arr = IntArray(count)
-                for (i in 0 until count) {
-                    arr[i] = bb.getInt(baseOffset + i * stride)
+                if (stride == 4) {
+                    bb.position(baseOffset)
+                    bb.asIntBuffer().get(arr)
+                } else {
+                    for (i in 0 until count) {
+                        arr[i] = bb.getInt(baseOffset + i * stride)
+                    }
                 }
                 Quad(arr, null, count, GLES30.GL_UNSIGNED_INT)
             }
             COMPONENT_UNSIGNED_SHORT -> {
                 val stride = bv.optInt("byteStride", 2).let { if (it <= 0) 2 else it }
                 val arr = ShortArray(count)
-                for (i in 0 until count) {
-                    arr[i] = bb.getShort(baseOffset + i * stride)
+                if (stride == 2) {
+                    bb.position(baseOffset)
+                    bb.asShortBuffer().get(arr)
+                } else {
+                    for (i in 0 until count) {
+                        arr[i] = bb.getShort(baseOffset + i * stride)
+                    }
                 }
                 Quad(null, arr, count, GLES30.GL_UNSIGNED_SHORT)
             }
