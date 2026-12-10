@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import kotlin.math.abs
+
 
 /**
  * Guía fonológica y visual para una seña de la Lengua de Señas Ecuatoriana (LSEC).
@@ -23,22 +23,20 @@ data class LsecSignGuide(
 )
 
 /**
- * Estado del flujo interactivo de calibración y entrenamiento.
+ * Estado de una grabación: cuenta regresiva, grabación de 5 s y grabación terminada.
  */
 sealed class CalibrationState {
     object Idle : CalibrationState()
     data class Countdown(val secondsLeft: Int) : CalibrationState()
     data class Recording(val secondsLeft: Float, val sampleCount: Int) : CalibrationState()
     data class Completed(val capturedCount: Int, val signName: String) : CalibrationState()
-    data class Training(val progressPercent: Int) : CalibrationState()
-    data class Success(val message: String, val accuracy: Float) : CalibrationState()
 }
 
 /**
  * Gestor del Modo Estudio de Calibración y Entrenamiento Guiado LSEC.
  * Permite al usuario seleccionar una seña, ver la guía visual detallada,
- * grabar muestras biométricas reales de 5 segundos con MediaPipe y
- * ejecutar aprendizaje en el dispositivo (On-Device SGD Transfer Learning).
+ * grabar 5 segundos con MediaPipe, guardar cada grabación en el teléfono y
+ * entrenar la red con las grabaciones de todas las señas a la vez (fase de pruebas).
  */
 class LsecTrainingManager(
     private val context: Context,
@@ -236,11 +234,26 @@ class LsecTrainingManager(
         )
     )
 
+    private val store = LsecSampleStore(File(context.filesDir, "lsec_dataset"))
+    private val reportFile = File(context.filesDir, "lsec_training_report.txt")
+
     private val _selectedSign = MutableStateFlow(catalog[0])
     val selectedSign: StateFlow<LsecSignGuide> = _selectedSign.asStateFlow()
 
     private val _state = MutableStateFlow<CalibrationState>(CalibrationState.Idle)
     val state: StateFlow<CalibrationState> = _state.asStateFlow()
+
+    /** Grabaciones guardadas por seña. */
+    private val _recordingCounts = MutableStateFlow(store.countsByGloss())
+    val recordingCounts: StateFlow<Map<String, Int>> = _recordingCounts.asStateFlow()
+
+    private val _trainingState = MutableStateFlow<TrainingJobState>(TrainingJobState.Idle)
+    val trainingState: StateFlow<TrainingJobState> = _trainingState.asStateFlow()
+
+    private val _lastReport = MutableStateFlow(loadReport())
+    val lastReport: StateFlow<EvaluationReport?> = _lastReport.asStateFlow()
+
+    val isUsingTrainedModel: Boolean get() = classifier.isCustomModel
 
     private val currentSamples = mutableListOf<FloatArray>()
     private var recordStartTime = 0L
@@ -270,92 +283,127 @@ class LsecTrainingManager(
     }
 
     /**
-     * Invocado por HandLandmarkerHelper en cada frame de cámara analizado.
+     * Invocado por HandLandmarkerHelper en cada cuadro analizado.
      * Si la grabación de 5 segundos está activa, agrega el vector de 128 características.
      */
     @Synchronized
     fun onNewFrame(h1: FloatArray?, h2: FloatArray?) {
         val currentState = _state.value
-        if (currentState is CalibrationState.Recording) {
-            val elapsed = System.currentTimeMillis() - recordStartTime
-            val remainingMs = recordDurationMs - elapsed
-            val remainingSec = (remainingMs / 1000f).coerceAtLeast(0f)
+        if (currentState !is CalibrationState.Recording) return
 
-            // Validar que la mano tenga datos reales detectados
-            val hasPoints = h1 != null && h1.any { it != 0f }
-            if (hasPoints && h1 != null) {
-                val features = buildFeatureVector(h1, h2)
-                currentSamples.add(features)
-            }
-
-            if (remainingMs <= 0) {
-                // Finalizado el periodo de 5 segundos
-                val captured = currentSamples.size
-                _state.value = CalibrationState.Completed(captured, _selectedSign.value.name)
-                android.util.Log.i("LSEC_CALIBRATION", "Grabación 5s finalizada. Muestras recolectadas: $captured para ${_selectedSign.value.name}")
-            } else {
-                _state.value = CalibrationState.Recording(remainingSec, currentSamples.size)
-            }
+        val remainingMs = recordDurationMs - (System.currentTimeMillis() - recordStartTime)
+        if (h1 != null && h1.any { it != 0f }) {
+            currentSamples.add(LsecFeatures.build(h1, h2))
+        }
+        _state.value = if (remainingMs <= 0) {
+            CalibrationState.Completed(currentSamples.size, _selectedSign.value.name)
+        } else {
+            CalibrationState.Recording((remainingMs / 1000f).coerceAtLeast(0f), currentSamples.size)
         }
     }
 
-    private fun buildFeatureVector(h1: FloatArray, h2: FloatArray?): FloatArray {
-        val feat = FloatArray(128)
-        System.arraycopy(h1, 0, feat, 0, minOf(h1.size, 63))
-        if (h2 != null) {
-            System.arraycopy(h2, 0, feat, 63, minOf(h2.size, 63))
-            feat[126] = abs(h1[0] - h2[0])
-            feat[127] = abs(h1[1] - h2[1])
+    /** Guarda la grabación terminada en el teléfono. Devuelve un mensaje para mostrar. */
+    @Synchronized
+    fun saveRecording(): String {
+        val gloss = _selectedSign.value.name
+        if (currentSamples.size < MIN_FRAMES_PER_RECORDING) {
+            return "Se necesitan al menos $MIN_FRAMES_PER_RECORDING cuadros con la mano detectada."
         }
-        return feat
+        store.save(gloss, currentSamples.toList())
+        currentSamples.clear()
+        _recordingCounts.value = store.countsByGloss()
+        _state.value = CalibrationState.Idle
+        val count = _recordingCounts.value[gloss] ?: 0
+        return "Grabación guardada: $gloss ($count de ${LsecTrainingPipeline.TARGET_RECORDINGS_PER_SIGN})"
     }
+
+    @Synchronized
+    fun discardRecording() {
+        currentSamples.clear()
+        _state.value = CalibrationState.Idle
+    }
+
+    @Synchronized
+    fun deleteAllRecordings() {
+        store.clear()
+        _recordingCounts.value = emptyMap()
+    }
+
+    fun canTrain(): Boolean = LsecTrainingPipeline.canTrain(_recordingCounts.value)
 
     /**
-     * Ejecuta el entrenamiento inmediato en el procesador (On-Device SGD Backpropagation).
+     * Entrena con las grabaciones de todas las señas, evalúa y deja el modelo nuevo en uso.
+     * Es pesado: llamar fuera del hilo de interfaz. [checkCancelled] puede lanzar para cancelar.
      */
-    @Synchronized
-    fun trainNow(onComplete: (Boolean, String) -> Unit) {
-        val capturedCount = currentSamples.size
-        if (capturedCount < 5) {
-            onComplete(false, "Se necesitan al menos 5 cuadros válidos con la mano detectada.")
-            return
-        }
-
-        _state.value = CalibrationState.Training(progressPercent = 10)
-
+    fun trainWithAllRecordings(checkCancelled: () -> Unit = {}) {
+        _trainingState.value = TrainingJobState.Running(TrainingPhase.LOADING, 0)
         try {
-            val signName = _selectedSign.value.name
-            val classIdx = classifier.getClassIndex(signName)
-            if (classIdx < 0) {
-                _state.value = CalibrationState.Idle
-                onComplete(false, "Clase no reconocida en el clasificador: $signName")
-                return
+            val recordings = store.loadAll()
+            val pipeline = LsecTrainingPipeline(LsecNeuralClassifier.CLASSES)
+            val result = pipeline.run(recordings) { phase, percent ->
+                checkCancelled()
+                _trainingState.value = TrainingJobState.Running(
+                    if (phase == LsecTrainingPipeline.Phase.EVALUATING) TrainingPhase.EVALUATING else TrainingPhase.TRAINING_FINAL,
+                    percent
+                )
             }
-
-            // Ejecutar SGD de calibración directamente sobre los pesos de la red neuronal
-            val accuracy = classifier.fineTuneOnSamples(currentSamples, classIdx, epochs = 20, lr = 0.008f)
-
-            // Guardar pesos personalizados en memoria persistente
-            classifier.saveCustomWeights(context)
-
-            _state.value = CalibrationState.Success(
-                message = "¡Red Neuronal calibrada con éxito para '$signName' ($capturedCount muestras)!",
-                accuracy = accuracy
-            )
-
-            android.util.Log.i("LSEC_TRAIN", "Calibración On-Device completada: $capturedCount muestras, certeza: $accuracy%")
-            onComplete(true, "Calibración completada con éxito.")
+            classifier.replaceWithTrainedModel(context, result.model)
+            reportFile.writeText(result.report.serialize())
+            _lastReport.value = result.report
+            _trainingState.value = TrainingJobState.Done(result.report)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            _trainingState.value = TrainingJobState.Idle
+            throw e
         } catch (e: Exception) {
-            android.util.Log.e("LSEC_TRAIN", "Error en calibración on-device", e)
-            _state.value = CalibrationState.Idle
-            onComplete(false, "Error: ${e.message}")
+            android.util.Log.e("LSEC_TRAIN", "Error al entrenar", e)
+            _trainingState.value = TrainingJobState.Failed(e.message ?: "Error desconocido")
         }
     }
+
+    /** Vuelve al modelo de fábrica. Las grabaciones se conservan. */
+    fun resetToFactoryModel() {
+        classifier.resetToFactoryWeights(context)
+        reportFile.delete()
+        _lastReport.value = null
+        _trainingState.value = TrainingJobState.Idle
+    }
+
+    /** Escribe en [dir] el CSV de grabaciones y el informe; devuelve los archivos creados. */
+    fun exportTo(dir: File): List<File> {
+        dir.mkdirs()
+        val files = mutableListOf<File>()
+        val csv = File(dir, "lsec_grabaciones.csv")
+        csv.bufferedWriter(Charsets.UTF_8).use { store.exportCsv(it) }
+        files += csv
+        _lastReport.value?.let { report ->
+            val txt = File(dir, "lsec_informe_entrenamiento.txt")
+            txt.writeText(report.serialize())
+            files += txt
+        }
+        return files
+    }
+
+    private fun loadReport(): EvaluationReport? =
+        if (reportFile.exists()) EvaluationReport.parse(reportFile.readText()) else null
 
     @Synchronized
     fun resetState() {
         currentSamples.clear()
         _state.value = CalibrationState.Idle
     }
+
+    companion object {
+        /** Cuadros mínimos con mano detectada para guardar una grabación. */
+        const val MIN_FRAMES_PER_RECORDING = 10
+    }
 }
 
+enum class TrainingPhase { LOADING, EVALUATING, TRAINING_FINAL }
+
+/** Estado del entrenamiento con todas las grabaciones. */
+sealed class TrainingJobState {
+    object Idle : TrainingJobState()
+    data class Running(val phase: TrainingPhase, val percent: Int) : TrainingJobState()
+    data class Done(val report: EvaluationReport) : TrainingJobState()
+    data class Failed(val message: String) : TrainingJobState()
+}

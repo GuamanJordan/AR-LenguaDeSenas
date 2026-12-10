@@ -138,6 +138,7 @@ class HandLandmarkerHelper(
                     }
 
                     val elapsedMs = System.currentTimeMillis() - currentTime
+                    LsecTelemetry.frameLatency.record(elapsedMs)
                     android.util.Log.i(
                         "LSEC_VISION",
                         "[*] MANOS: $handsCount | SEÑA: '$predictedSign' | CERTEZA: ${(confidence * 100).toInt()}% | MOTOR: ${if (isNeuralMatch) "RED NEURONAL" else "CINEMÁTICO"} | LATENCIA: ${elapsedMs}ms"
