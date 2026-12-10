@@ -1,0 +1,12 @@
+[
+  {
+    "layer": "6e9ba69 SurfaceView[com.espe.arlenguadesenas.debug.uxpreview/com.espe.arlenguadesenas.ui.MainActivity](BLAST)#1009",
+    "samples": 33,
+    "median_ms": 146.15
+  },
+  {
+    "layer": "9634486 SurfaceView[com.espe.arlenguadesenas.debug.uxpreview/com.espe.arlenguadesenas.ui.MainActivity](BLAST)#1013",
+    "samples": 47,
+    "median_ms": 135.67
+  }
+]

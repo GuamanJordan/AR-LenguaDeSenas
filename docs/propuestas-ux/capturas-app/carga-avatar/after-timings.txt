@@ -1,0 +1,8 @@
+--------- beginning of main
+12-08 13:03:16.062 15657 15786 D LsecAvatarTiming: mesh_prepared ms=1417
+12-08 13:03:17.590 15657 15807 D LsecAvatarTiming: gpu_init transparent=false mesh_ms=0 shaders_ms=8 upload_ms=188
+12-08 13:03:17.622 15657 15807 D LsecAvatarTiming: first_draw transparent=false ms=811
+12-08 13:03:18.272 15657 15807 D LsecAvatarTiming: gpu_init transparent=false mesh_ms=0 shaders_ms=11 upload_ms=274
+12-08 13:03:18.275 15657 15807 D LsecAvatarTiming: first_draw transparent=false ms=1464
+12-08 13:03:34.056 15657 15657 D LsecAvatarTiming: camera_stream ms=2299
+12-08 13:04:24.575 15657 15657 D LsecAvatarTiming: camera_stream ms=1147

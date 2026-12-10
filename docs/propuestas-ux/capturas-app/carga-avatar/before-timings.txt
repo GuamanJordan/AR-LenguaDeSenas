@@ -1,0 +1,13 @@
+--------- beginning of main
+12-08 13:00:17.005 15209 15335 D LsecAvatarTiming: gpu_init mode=false mesh_ms=825 shaders_ms=9 upload_ms=170
+12-08 13:00:17.040 15209 15335 D LsecAvatarTiming: first_draw mode=false ms=1633
+12-08 13:00:17.637 15209 15335 D LsecAvatarTiming: gpu_init mode=false mesh_ms=0 shaders_ms=10 upload_ms=221
+12-08 13:00:17.639 15209 15335 D LsecAvatarTiming: first_draw mode=false ms=2232
+12-08 13:00:25.731 15209 15407 D LsecAvatarTiming: gpu_init mode=true mesh_ms=0 shaders_ms=22 upload_ms=247
+12-08 13:00:25.772 15209 15407 D LsecAvatarTiming: first_draw mode=true ms=1001
+12-08 13:00:27.200 15209 15209 D LsecAvatarTiming: camera_stream ms=1673
+12-08 13:00:46.433 15209 15488 D LsecAvatarTiming: gpu_init mode=false mesh_ms=0 shaders_ms=27 upload_ms=388
+12-08 13:00:46.498 15209 15488 D LsecAvatarTiming: first_draw mode=false ms=1368
+12-08 13:00:55.635 15209 15544 D LsecAvatarTiming: gpu_init mode=true mesh_ms=0 shaders_ms=20 upload_ms=487
+12-08 13:00:55.761 15209 15544 D LsecAvatarTiming: first_draw mode=true ms=1155
+12-08 13:00:55.763 15209 15209 D LsecAvatarTiming: camera_stream ms=729

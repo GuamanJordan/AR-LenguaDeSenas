@@ -1,0 +1,439 @@
+\documentclass[12pt,letterpaper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[margin=2.54cm]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+% Paleta institucional ESPE (fiel al formato de portada proporcionado)
+\definecolor{espeGreen}{HTML}{1B5E3A}
+\definecolor{espeGreenDark}{HTML}{14452B}
+\definecolor{espeSage}{HTML}{7FA790}
+\definecolor{espeMint}{HTML}{EEF5F0}
+\definecolor{espeWave1}{HTML}{DCE8E0}
+\definecolor{espeWave2}{HTML}{C7DDD0}
+\definecolor{espeGold}{HTML}{9E5A1E}
+\definecolor{inkDark}{HTML}{18241C}
+\definecolor{mutedGray}{HTML}{4A5950}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=espeGreenDark,
+  urlcolor=espeGreenDark,
+  citecolor=inkDark,
+  pdftitle={Tarea 4 - 2P: Avance 4 - LSEC Comunica: Rediseño UI, Superficies ARCore y Sistema de Voz - Guaman, Mariscal, Rea},
+  pdfauthor={Jordan Guaman, Mesias Mariscal, Denise Rea}
+}
+
+% Formato academico APA 7.a edicion
+\setlength{\parindent}{1.27cm}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{3em}
+\setcounter{secnumdepth}{0}
+
+\titleformat{\section}
+  {\normalfont\fontsize{12}{14}\bfseries\centering}
+  {}{0pt}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\fontsize{12}{14}\bfseries\raggedright}
+  {}{0pt}{}
+\titlespacing*{\subsection}{0pt}{12pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\fontsize{12}{14}\bfseries\itshape\raggedright}
+  {}{0pt}{}
+\titlespacing*{\subsubsection}{0pt}{10pt}{2pt}
+
+% Encabezado APA 7
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\fontsize{9}{11}\selectfont\color{mutedGray}AVANCE 4: DISEÑO LSEC COMUNICA, SUPERFICIES RA Y SISTEMA DE VOZ}
+\fancyhead[R]{\fontsize{10}{12}\selectfont\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\setlength{\headheight}{15pt}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\captionsetup[table]{
+  labelsep=newline,
+  singlelinecheck=false,
+  justification=raggedright,
+  labelfont=bf,
+  textfont=it,
+  skip=4pt
+}
+\captionsetup[figure]{
+  labelsep=newline,
+  singlelinecheck=false,
+  justification=raggedright,
+  labelfont=bf,
+  textfont=it,
+  skip=5pt
+}
+
+\begin{document}
+
+% ============================================================================
+% PORTADA INSTITUCIONAL ESPE (ESTILO DEL FORMATO PROPORCIONADO)
+% ============================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+
+\begin{tikzpicture}[remember picture, overlay]
+  % Franja superior verde institucional y filete dorado
+  \fill[espeGreenDark] (current page.north west) rectangle ([yshift=-0.52cm]current page.north east);
+  \fill[espeGold] ([yshift=-0.52cm]current page.north west) rectangle ([yshift=-0.64cm]current page.north east);
+
+  % Marco interior sutil
+  \draw[espeSage!85, line width=0.75pt]
+    ([xshift=1.15cm, yshift=-1.15cm]current page.north west)
+    rectangle ([xshift=-1.15cm, yshift=1.15cm]current page.south east);
+\end{tikzpicture}
+
+\centering
+\vspace*{0.75cm}
+{\fontsize{13.5}{16}\selectfont\bfseries\color{espeGreenDark} UNIVERSIDAD DE LAS FUERZAS ARMADAS ESPE\par}
+\vspace{0.35cm}
+
+\includegraphics[width=3.15cm]{assets/escudo_espe.png}\par
+\vspace{0.35cm}
+
+{\fontsize{11.5}{14}\selectfont\bfseries\color{inkDark} DEPARTAMENTO DE CIENCIAS DE LA COMUNICACIÓN\par}
+\vspace{0.28cm}
+
+{\fontsize{10.5}{13}\selectfont\bfseries CARRERA\par}
+{\fontsize{11}{14}\selectfont INGENIERÍA EN SOFTWARE\par}
+\vspace{0.22cm}
+
+{\fontsize{10.5}{13}\selectfont\bfseries ASIGNATURA\par}
+{\fontsize{11}{14}\selectfont DESARROLLO DE SOFTWARE APLICADO AL DOMINIO DE INTERCULTURALIDAD\par}
+
+\vspace{0.55cm}
+
+% Bloque minimalista de titulo (sin fondo verde ni recuadro)
+\begin{minipage}{0.86\textwidth}
+  \centering
+  \hyphenpenalty=10000\exhyphenpenalty=10000
+  {\fontsize{10.5}{13}\selectfont\bfseries\color{espeGold} TAREA 4 - 2P: AVANCE 4\par}
+  \vspace{0.22cm}
+  {\fontsize{13.5}{17.5}\selectfont\bfseries\color{espeGreenDark} REDISEÑO DE INTERFAZ DE LSEC COMUNICA, ANCLAJE EN SUPERFICIES REALES CON ARCORE Y SISTEMA DE VOZ\par}
+  \vspace{0.18cm}
+  {\fontsize{10}{13.5}\selectfont\color{mutedGray} Identidad visual y logotipo adaptable, integración nativa de ARCore 1.57.0 con profundidad y gestos táctiles, optimización de malla y comunicación bidireccional por voz\par}
+\end{minipage}\par
+
+\vspace{0.55cm}
+
+{\fontsize{10.5}{13}\selectfont\bfseries INTEGRANTES\par}
+\vspace{0.1cm}
+{\fontsize{11}{15.5}\selectfont
+Jordan Guamán \\
+Mesías Mariscal \\
+Denise Rea\par}
+
+\vspace{0.32cm}
+{\fontsize{10.5}{13}\selectfont\bfseries DOCENTE\par}
+\vspace{0.08cm}
+{\fontsize{11}{14}\selectfont ING. ENRIQUE CALVOPIÑA\par}
+
+\vspace{0.32cm}
+{\fontsize{10.5}{13}\selectfont\bfseries FECHA\par}
+\vspace{0.08cm}
+{\fontsize{11}{14}\selectfont 8 de diciembre de 2026\par}
+
+\vfill
+\end{titlepage}
+
+% ============================================================================
+% PAGINA 2: RESUMEN (APA 7)
+% ============================================================================
+\setcounter{page}{2}
+
+\doublespacing
+
+\section{Resumen}
+
+\noindent \textbf{LSEC Comunica} es una aplicación móvil Android orientada a la comunicación bidireccional en Lengua de Señas Ecuatoriana (LSEC) mediante un avatar humanoide tridimensional de 54 huesos y un vocabulario unificado de 14 señas. Su arquitectura integra una interfaz renovada en Jetpack Compose con paleta oscura de alto contraste, logotipo vectorial propio (\texttt{ic\_lsec\_mark}), ícono adaptable con pantalla de arranque nativa para Android 12 o superior y 23 iconos monocromos uniformes. En el componente espacial, \textbf{ARCore 1.57.0} reemplaza la superposición plana sobre video al integrarse directamente en el contexto OpenGL ES 3.0 del renderizador, incorporando nube de puntos de escaneo, trazado de planos horizontales, oclusión por profundidad física, control táctil unificado para anclar, arrastrar y redimensionar el personaje, y restablecimiento mediante \textit{Cambiar superficie}. El rendimiento de apertura mejora mediante precarga asíncrona, lectura directa de buffers y una malla simplificada en 61,4\,\% para cámara (de 282.775 a 109.151 triángulos preservando rostro y dedos), reduciendo el primer cuadro en emulador de 1.633\,ms a 811\,ms y alcanzando 443\,ms en un dispositivo físico Xiaomi. En paralelo, los canales de audio bidireccional aseguran entrada por dictado y salida por síntesis de voz en español ecuatoriano (\texttt{es-EC}) con alertas accesibles y tolerancia a fallos, respaldados por 13 pruebas unitarias aprobadas y ejecución operativa en hardware físico.
+
+\vspace{0.15cm}
+\noindent\textit{Palabras clave:} LSEC Comunica, diseño de interfaz, logotipo adaptable, ARCore, anclaje en superficies, oclusión por profundidad, síntesis y reconocimiento de voz.
+
+\newpage
+
+% ============================================================================
+% CUERPO DEL INFORME
+% ============================================================================
+\section{Introducción}
+
+La interacción cotidiana entre usuarios sordos de la Lengua de Señas Ecuatoriana (LSEC) y hablantes del español demanda herramientas móviles accesibles capaces de traducir en ambas direcciones con claridad visual y baja latencia. Aunque la base funcional previa de la aplicación ya articulaba un avatar tridimensional texturizado de 54 huesos y la traducción de frases hacia secuencias de señas, la experiencia en teléfonos físicos presentaba cuatro limitaciones estructurales: heterogeneidad visual con tipografías reducidas y controles sin jerarquía, ausencia de identidad gráfica propia, proyección del personaje sobre video plano sin anclaje espacial real y pausas superiores a un segundo y medio al abrir la vista tridimensional.
+
+Para superar estas limitaciones, la plataforma adopta la identidad \textbf{LSEC Comunica} e integra cuatro ejes de mejora técnica: el rediseño completo de la experiencia de usuario junto con su logotipo e iconografía adaptable, un motor nativo de seguimiento de superficies horizontales mediante Google ARCore 1.57.0 sobre OpenGL ES 3.0, la aceleración de carga mediante precarga en segundo plano y simplificación selectiva de malla para cámara, y la articulación accesible de los canales de entrada y salida de voz en español ecuatoriano.
+
+\section{Identidad Visual, Logotipo y Rediseño de la Interfaz}
+
+\subsection{Nombre Comercial, Logotipo Vectorial e Ícono Adaptable}
+
+La aplicación adopta la denominación comercial \textbf{LSEC Comunica} (\texttt{strings.xml}), reservando el término de realidad aumentada exclusivamente para el módulo de cámara espacial. Su identidad gráfica parte del isotipo vectorial \texttt{ic\_lsec\_mark.xml} en formato \texttt{108\,$\times$\,108\,dp}: dos contornos redondeados entrelazados en lila (\texttt{\#D8CBFF}) y coral melocotón (\texttt{\#FFB49C}) con trazo de 4\,dp que simbolizan globos de diálogo en comunicación bidireccional.
+
+Este emblema conforma el ícono adaptable de Android (\path{mipmap-anydpi-v26/ic_lsec_launcher.xml}) sobre fondo azul tinta (\texttt{\#141B31} en \path{lsec_launcher.xml}), definido como lanzador principal en \path{AndroidManifest.xml}. En Android 12 y versiones superiores (\path{values-v31/themes.xml}), la pantalla de inicio nativa (\textit{Splash Screen}) emplea el mismo fondo oscuro e ícono animado centrado, unificando las barras de estado y navegación en \path{values/themes.xml} para suprimir parpadeos visuales al abrir la aplicación.
+
+\subsection{Paleta Cromática, Sistema de Iconografía y Pantallas}
+
+El sistema visual definido en \texttt{Theme.kt} establece la paleta oscura de alto contraste \texttt{LsecColors}: fondo principal azul tinta profundo (\texttt{\#141B31}), tarjetas elevadas (\texttt{\#202943}), variante de panel (\texttt{\#2B3450}), texto principal blanco cálido (\texttt{\#FCF8F4}), texto secundario (\texttt{\#D4D9E8}), acento primario lila (\texttt{\#D8CBFF}), acento secundario coral (\texttt{\#FFB49C}) y acento terciario menta (\texttt{\#74E1BF}) reservado exclusivamente para estados positivos y detección activa.
+
+Para sustituir emojis y recursos heterogéneos, se incorporó una familia uniforme de \textbf{23 iconos monocromos tintables} en \texttt{res/drawable-nodpi/} (\texttt{lsec\_ic\_*.png}), acompañada de la miniatura del avatar (\texttt{lsec\_avatar\_thumbnail.png}). La biblioteca de componentes \texttt{LsecUi.kt} centraliza la barra superior \texttt{LsecTopBar} (con retorno e isotipo), las insignias \texttt{LsecBadge}, el contenedor \texttt{LsecIcon} y las esquinas estándar \texttt{LsecPanelShape} (20\,dp). Todas las tarjetas y botones garantizan un área táctil mínima de 48 a 56\,dp conforme a las pautas de accesibilidad WCAG 2.2 (Tabla~\ref{tab:redisenio}).
+
+\begin{table}[htbp]
+\centering
+\caption{Transformación de pantallas y componentes de interfaz en LSEC Comunica}
+\label{tab:redisenio}
+\setstretch{1.15}
+\fontsize{9.0}{11.3}\selectfont
+\begin{tabularx}{\textwidth}{@{}L{3.1cm} L{4.1cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Pantalla / Área} & \textbf{Estado previo} & \textbf{Rediseño en LSEC Comunica} \\
+\midrule
+Identidad y lanzador & Nombre \textit{LSEC Comunica AR}, ícono genérico de mano y barra azul estándar. & Marca \textbf{LSEC Comunica}, isotipo vectorial de diálogo, ícono adaptable y \textit{Splash Screen} en \texttt{\#141B31}. \\
+\addlinespace[3pt]
+Inicio (\texttt{HomeScreen}) & Tres botones planos azules sin jerarquía ni acceso directo a cámara RA ni ajustes visuales. & Cabecera editorial con animación de entrada (540\,ms), tarjeta lila destacada para \textit{Señas a texto}, tarjeta con miniatura del avatar, acceso adaptable \textit{Diccionario / Ajustes} y tarjeta de estado \textit{Avatar sobre una superficie}. \\
+\addlinespace[3pt]
+Señas a texto \newline (\texttt{SignToTextScreen}) & Botones técnicos visibles, texto pequeño y visor de certeza fijo antes de detectar mano. & Marco de esquinas (\texttt{RecognitionOverlay}) que cambia de lila a menta al detectar mano, miniatura 3D de 104\,$\times$\,124\,dp, insignia legible en \texttt{ConfidenceBadge} y detección segura ante ausencia de MediaPipe. \\
+\addlinespace[3pt]
+Texto o voz a señas & Panel inferior blanco sobre fondo negro con controles asimétricos. & Estética unificada tinta/lila, interruptor \textit{Cámara RA / Estudio 3D}, tres controles uniformes (\textit{Pausar}, \textit{Repetir}, \textit{1$\times$/0,5$\times$}) y barra de voz/texto coral-lila. \\
+\addlinespace[3pt]
+Diccionario y Ajustes & Tarjetas básicas y switches sin iconografía temática. & Buscador tolerante a tildes, ficha modal 3D con \textit{Repetir} y \textit{Escuchar}, y filas accesibles (\texttt{Role.Switch}) con iconos propios. \\
+\addlinespace[3pt]
+Entrenamiento guiado & Hoja modal extensa con texto denso y posibles condiciones de carrera en captura. & Flujo limpio paso a paso (\texttt{LsecTrainingStudioSheet}) con cuenta regresiva, barra de progreso y sincronización \texttt{@Synchronized} en \texttt{LsecTrainingManager}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La interfaz adapta automáticamente su disposición ante necesidades de accesibilidad visual: cuando la escala tipográfica del sistema supera $1{,}25\times$, \texttt{HomeScreen} reorganiza en columna vertical los botones de \textit{Diccionario} y \textit{Ajustes} para evitar recortes de texto. Las pantallas rediseñadas conservan legibilidad, jerarquía visual y contraste consistente tanto en el menú inicial como en los flujos de traducción y consulta léxica sobre hardware físico Xiaomi (Figura~\ref{fig:identidad}; Figura~\ref{fig:flujos}).
+
+\begin{figure}[htbp]
+\centering
+\caption{Transformación de la identidad visual: (a) interfaz inicial previa, (b) nueva pantalla de inicio de \textit{LSEC Comunica} en teléfono físico Xiaomi, y (c) ícono adaptable del lanzador}
+\label{fig:identidad}
+\includegraphics[height=0.30\textheight]{assets/fig1a_avance2_referencia.png}\hspace{0.4cm}
+\includegraphics[height=0.30\textheight]{assets/fig1b_inicio_lsec.jpg}\hspace{0.4cm}
+\includegraphics[width=0.22\textwidth]{assets/fig1c_icono_launcher.png}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\caption{Pantallas rediseñadas en ejecución: (a) \textit{Texto o voz a señas} en Estudio 3D con barra de dictado y traducción, (b) ficha 3D interactiva en \textit{Diccionario}, y (c) traducción mixta informando palabras sin seña}
+\label{fig:flujos}
+\includegraphics[height=0.30\textheight]{assets/fig2a_estudio_3d_voz.jpg}\hspace{0.45cm}
+\includegraphics[height=0.30\textheight]{assets/fig2b_ficha_diccionario.png}\hspace{0.45cm}
+\includegraphics[height=0.30\textheight]{assets/fig2c_traduccion_mixta.png}
+\end{figure}
+
+\section{Anclaje del Avatar en Superficies Reales con ARCore}
+
+\subsection{Validación Previa de Hardware, Servicios RA y Permisos}
+
+Antes de activar la sesión de cámara espacial, los módulos \texttt{AvatarCameraSupport.kt} y \texttt{AvatarCameraInfo.kt} ejecutan una validación en cascada de cuatro requisitos de hardware y software: soporte de OpenGL ES 3.0 (\texttt{reqGlEsVersion >= 0x00030000}), presencia de cámara trasera mediante \texttt{CameraManager}, disponibilidad de Servicios de Google Play para RA mediante \texttt{ArCoreApk} (con consulta asíncrona \texttt{checkAvailabilityAsync} ante el estado \texttt{CheckingAr}) y permiso \texttt{CAMERA}.
+
+La verificación distingue nueve estados informativos: \textit{RA disponible}, \textit{Verificando compatibilidad}, \textit{Requiere servicios de RA}, \textit{RA no compatible}, \textit{Falta permiso de cámara}, \textit{Falta cámara trasera}, \textit{Requiere OpenGL ES 3.0}, \textit{Cámara bloqueada} y \textit{Cámara no disponible}. En equipos no compatibles o sin permiso concedido, el usuario conserva en todo momento el respaldo funcional en \textit{Estudio 3D}.
+
+\subsection{Integración Nativa de ARCore 1.57.0, Planos y Oclusión por Profundidad}
+
+La arquitectura espacial integra directamente \textbf{ARCore 1.57.0} (\texttt{com.google.ar:core}) en un único \texttt{GLSurfaceView} mediante \texttt{SurfaceTracking.kt} y \texttt{SurfaceCameraGl.kt}. Este diseño sustituye la superposición previa de dos capas independientes (\texttt{PreviewView} y \texttt{GLSurfaceView}) para unificar la captura de cámara y el renderizado tridimensional en un mismo contexto gráfico.
+
+El motor de realidad aumentada opera en cuatro fases:
+\begin{enumerate}[leftmargin=2.0cm, itemsep=2pt]
+  \item \textbf{Configuración de sesión ARCore:} \texttt{SurfaceTracking} habilita la detección de planos horizontales (\texttt{HORIZONTAL}), el enfoque automático, la actualización a la última imagen de cámara (\texttt{LATEST\_CAMERA\_IMAGE}), la desactivación de colocación instantánea para exigir planos reales y la profundidad automática cuando el equipo es compatible.
+  \item \textbf{Guía de escaneo y nube de puntos:} mientras no hay planos horizontales detectados, \texttt{SurfaceCameraGl.drawTrackingPoints} dibuja hasta 200 puntos característicos cada 150\,ms y \texttt{SurfaceScanGuide.kt} despliega un visor de encuadre con avisos contextuales para poca luz (\texttt{LowLight}), movimiento rápido (\texttt{TooFast}), falta de detalles visuales (\texttt{NoDetail}) o búsqueda prolongada mayor a cinco segundos (\texttt{StillScanning}).
+  \item \textbf{Detección de planos y anclaje orientado:} los planos \texttt{HORIZONTAL\_UPWARD\_FACING} se dibujan con contorno lila y relleno translúcido. Al tocar dentro del polígono válido (\texttt{plane.isPoseInPolygon}), \texttt{hit.createAnchor()} fija un ancla espacial en el mundo real. En la colocación inicial, el avatar gira hacia la cámara ($\text{yaw} = \operatorname{atan2}(\Delta x, \Delta z)$) y adopta una altura proporcional a la distancia $d$ medida ($\text{altura} = \operatorname{clamp}(0{,}40\,d,\; 0{,}12\text{ m},\; 1{,}05\text{ m})$ respecto a la estatura base de 1,85\,m). Si el toque ocurre fuera del plano, el sistema emite los estados \textit{InvalidPoint} o \textit{InvalidMove} sin desplazar al avatar.
+  \item \textbf{Oclusión por profundidad real:} cuando ARCore entrega el mapa de profundidad (\texttt{acquireDepthImage16Bits}), \texttt{SurfaceCameraGl.applyRealDepth} sube la textura \texttt{GL\_R16UI} en milímetros y escribe \texttt{gl\_FragDepth} en el búfer de profundidad antes de renderizar al avatar, logrando oclusión física frente a mesas u objetos del entorno.
+\end{enumerate}
+
+\subsection{Control Táctil Unificado y Reubicación de Superficie}
+
+Para evitar interferencias entre detectores táctiles independientes de Jetpack Compose (arrastre, transformación y toque), \texttt{AvatarTouchListener.kt} centraliza el manejo de eventos \texttt{MotionEvent} sobre el \texttt{GLSurfaceView} en coordinación con \texttt{AvatarPlacement.kt}:
+\begin{itemize}[leftmargin=2.0cm, itemsep=2pt]
+  \item \textbf{Toque simple y arrastre con un dedo:} ejecuta \textit{hit-test} sobre planos horizontales válidos y profundidades visibles (\texttt{DepthPoint}), conservando el desplazamiento del agarre (\texttt{grabOffsetX}, \texttt{grabOffsetY}) respecto a la proyección \texttt{avatarPoint}; previsualiza en tiempo real mientras se arrastra (\texttt{commit = false}) y crea el ancla definitiva al soltar (\texttt{commit = true}).
+  \item \textbf{Pellizco con dos dedos:} al ingresar un segundo punto de contacto (\path{ACTION_POINTER_DOWN}), cancela el arrastre en curso (\path{cancelDrag()}) y ajusta la escala entre $0{,}5\times$ y $2{,}5\times$ ($0{,}6\times$ a $2{,}5\times$ en Estudio 3D) sin alterar la ubicación del avatar.
+  \item \textbf{Controles flotantes accesibles:} una vez anclado el personaje, \texttt{ArViewContainer.kt} presenta los botones \textbf{$-$}, \textbf{$+$} (pasos de $1{,}2\times$ con descripción accesible) y \textbf{Cambiar superficie} (\texttt{tracking::reset}), además de ampliar el visor en modo cámara al 58\,\% de la altura disponible (hasta 460\,dp).
+\end{itemize}
+
+La detección de compatibilidad y el anclaje estable sobre superficies reales operan sin desviaciones sobre las baldosas del suelo en hardware físico Xiaomi, permitiendo escalar o reubicar al personaje dentro de la escena (Figura~\ref{fig:superficie}).
+
+\begin{figure}[htbp]
+\centering
+\caption{Anclaje espacial en dispositivo físico Xiaomi: (a) diálogo de compatibilidad \textit{Avatar sobre una superficie} con estado \textit{RA disponible}, y (b) avatar anclado sobre el piso del aula con controles de escala y \textit{Cambiar superficie}}
+\label{fig:superficie}
+\includegraphics[height=0.35\textheight]{assets/fig3a_modal_superficie.jpg}\hspace{0.9cm}
+\includegraphics[height=0.35\textheight]{assets/fig3b_avatar_anclado_suelo.jpg}
+\end{figure}
+
+\section{Optimización de Carga y Rendimiento del Avatar 3D}
+
+La carga inicial directa del modelo \texttt{avatar\_color.glb} (10,59\,MB, 282.775 triángulos y textura WebP de 2048\,$\times$\,2048) ocasionaba pausas superiores a 1,6\,s. Para acelerar la apertura y mantener fluidez en cámara se implementaron cuatro optimizaciones:
+\begin{enumerate}[leftmargin=2.0cm, itemsep=2pt]
+  \item \textbf{Precarga asíncrona al iniciar (\texttt{MainActivity.kt}):} 500\,ms tras mostrar Inicio (validando OpenGL ES $\geq 3.0$ y memoria suficiente), \texttt{Dispatchers.Default} prepara y cachea la malla en \texttt{Avatar3DAssetCache} fuera del hilo principal.
+  \item \textbf{Lectura directa de buffers y caché de postura:} cuando \texttt{stride == tightStride}, \texttt{GlbAvatarLoader.kt} lee vértices e índices en bloque (\path{asFloatBuffer().get}, \path{asIntBuffer().get} y \path{asShortBuffer().get}), y \texttt{Hand3DRenderer.kt} añade la bandera \texttt{poseDirty} para omitir el cálculo de las 54 matrices si la seña está pausada.
+  \item \textbf{Malla simplificada selectiva para Cámara RA:} mediante \path{scripts/build_avatar_camera_mesh.cjs} y \path{meshoptimizer@0.25.0} (\textit{simplificación por atributos}), se generó el binario \path{avatar_camera_indices.bin} (firma \texttt{LRA1}, 1.309.824 bytes), reduciendo en modo cámara de \textbf{282.775 a 109.151 triángulos} (\textbf{61,4\,\% menos triángulos}) mientras conserva intactos los vértices del rostro ($y \geq 1{,}49\text{ m},\; |x| \leq 0{,}23\text{ m}$) y de las manos y dedos ($|x| \geq 0{,}49\text{ m},\; 0{,}72 \leq y \leq 1{,}20\text{ m}$). \textit{Estudio 3D} mantiene la geometría completa y \texttt{Hand3DRenderer} conmuta entre \texttt{vboIds[4]} y \texttt{vboIds[6]}.
+  \item \textbf{Resolución acotada en cámara (\texttt{CameraPreview.kt}):} las vistas previas de alto rendimiento incorporan \texttt{ResolutionSelector} en relación 16:9 con objetivo de 1280\,$\times$\,720.
+\end{enumerate}
+
+Las mediciones registradas mediante \texttt{LsecAvatarTiming} confirman una reducción del 50,3\,\% en el tiempo hasta el primer cuadro en emulador y un inicio de 443\,ms en el teléfono físico Xiaomi (Tabla~\ref{tab:tiempos}).
+
+\begin{table}[H]
+\centering
+\caption{Tiempos de preparación de malla y primer cuadro medidos mediante LsecAvatarTiming}
+\label{tab:tiempos}
+\setstretch{1.15}
+\fontsize{9.2}{11.5}\selectfont
+\begin{tabularx}{\textwidth}{@{}L{3.5cm} L{2.4cm} L{2.3cm} L{2.2cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Escenario medido} & \textbf{Preparación malla} & \textbf{Malla en \texttt{gpu\_init}} & \textbf{Subida GPU + shaders} & \textbf{Primer cuadro (\texttt{first\_draw})} \\
+\midrule
+Antes (emulador, 1.\textsuperscript{a} apertura) & En hilo GL & 825\,ms & 179\,ms & \textbf{1.633\,ms} (2.232\,ms en reapertura) \\
+\addlinespace[3pt]
+Después (emulador, con precarga) & 1.417\,ms (2.\textsuperscript{o} plano) & \textbf{0\,ms} (caché) & 196\,ms & \textbf{811\,ms} ($-$50,3\,\% respecto a 1.633\,ms) \\
+\addlinespace[3pt]
+Teléfono físico Xiaomi (\texttt{2312DRA50G}) & 906\,ms (2.\textsuperscript{o} plano) & \textbf{0\,ms} (caché) & 132\,ms & \textbf{443\,ms} ($< 0{,}5\text{ s}$) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Sistema de Audio de Voz: Entrada y Salida}
+
+La arquitectura de comunicación de \textbf{LSEC Comunica} integra entrada por dictado de voz (STT) y salida mediante síntesis de voz (TTS) dentro del paquete \texttt{speech}, configuradas en español de Ecuador (\texttt{es-EC}) y enlazadas a las vistas principales de traducción y diccionario (Tabla~\ref{tab:voz}).
+
+\begin{table}[htbp]
+\centering
+\caption{Componentes de entrada y salida de audio de voz en LSEC Comunica}
+\label{tab:voz}
+\setstretch{1.15}
+\fontsize{9.0}{11.3}\selectfont
+\begin{tabularx}{\textwidth}{@{}L{2.6cm} L{3.8cm} L{3.2cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Canal} & \textbf{Clase / Ubicación} & \textbf{Configuración} & \textbf{Funcionalidad} \\
+\midrule
+Entrada de voz (STT) & \texttt{SpeechRecognizerHelper}, \texttt{SpeechInputBar}, \texttt{TextToSignArScreen} & \texttt{es-EC} con respaldo a idioma local y \texttt{RecognizerIntent} & Botón coral \textit{Micrófono} / \textit{Detener dictado}; muestra transcripción parcial en vivo, maneja 13 códigos de error y traduce la frase dictada a secuencia 3D. \\
+\addlinespace[3pt]
+Salida manual (TTS) & \texttt{TextToSpeechHelper}, \texttt{SignToTextScreen} & Español de Ecuador (\texttt{es-EC}), velocidad \texttt{0.95f} & Botón \textit{Leer en voz alta} pronuncia el texto en español de la seña detectada o seleccionada en modo pruebas. \\
+\addlinespace[3pt]
+Salida automática (TTS) & \texttt{SignToTextScreen}, \texttt{SettingsScreen}, \texttt{SettingsStore} & Interruptor \textit{Leer automáticamente} (\texttt{auto\_speak}) & Pronuncia cada nueva seña reconocida al detectarse una mano; en \texttt{SignToTextScreen} envía la glosa (\texttt{gloss}) al sintetizador. \\
+\addlinespace[3pt]
+Diccionario (TTS) & \texttt{DictionaryScreen} (ficha 3D) & Llamado directo \path{onSpeak(sign.spanish)} & El botón \textit{Escuchar} reproduce la palabra en español junto a la animación del avatar. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Ambos canales incorporan retroalimentación accesible: en \texttt{SpeechInputBar.kt}, el botón \textit{Micrófono} conmuta a \textit{Detener dictado} durante la escucha activa, mientras \texttt{TextToSignArScreen.kt} anuncia mediante \texttt{LiveRegionMode.Polite} la transcripción parcial, la denegación de permiso o la indisponibilidad del servicio de voz. En \textit{Señas a texto}, el control \textit{Leer en voz alta} permanece inactivo hasta detectar o probar una seña (Figura~\ref{fig:camara_ajustes}). En el flujo de lectura automática tras reconocer una mano, la invocación a \texttt{onSpeakResult(gloss)} transmite la glosa en mayúsculas en lugar de \texttt{displayedLabel}; aunque el sintetizador la pronuncia en español, resulta conveniente unificar el parámetro hacia la etiqueta textual legible.
+
+\begin{figure}[htbp]
+\centering
+\caption{Módulos de reconocimiento, ajustes de voz y entrenamiento: (a) pantalla \textit{Señas a texto} con cámara real y botón \textit{Leer en voz alta}, (b) pantalla \textit{Ajustes} con vibración y lectura automática, y (c) hoja de entrenamiento guiado}
+\label{fig:camara_ajustes}
+\includegraphics[height=0.30\textheight]{assets/fig4a_senas_a_texto.jpg}\hspace{0.45cm}
+\includegraphics[height=0.30\textheight]{assets/fig4b_ajustes.jpg}\hspace{0.45cm}
+\includegraphics[height=0.30\textheight]{assets/fig4c_entrenamiento.png}
+\end{figure}
+
+\section{Validación Técnica y Despliegue en Dispositivo Físico}
+
+La validación técnica combinó pruebas unitarias automatizadas, pruebas instrumentadas de interfaz y comprobación directa en un teléfono físico Xiaomi (\texttt{2312DRA50G}, Android 16):
+\begin{enumerate}[leftmargin=2.0cm, itemsep=2pt]
+  \item \textbf{Pruebas unitarias (\texttt{:app:testDebugUnitTest}):} la compilación concluyó con éxito (\texttt{BUILD SUCCESSFUL}) y aprobó las \textbf{13 pruebas unitarias} en cinco suites sin fallos ni omisiones: \texttt{ArControllerTest} (3 pruebas), \texttt{LandmarkNormalizerTest} (2 pruebas), \texttt{LsecVocabularyTest} (5 pruebas), \texttt{SpeechRecognizerHelperTest} (1 prueba que valida los 13 mensajes de error de voz) y \texttt{TemporalVotingBufferTest} (2 pruebas).
+  \item \textbf{Pruebas instrumentadas (\texttt{src/androidTest}):} la suite automatizada incluye \texttt{AvatarTouchListenerTest.kt} y \texttt{ManualSurfacePlacementTest.kt} para evaluar secuencias \texttt{MotionEvent} de toque, arrastre y pellizco multipunto sobre un único controlador, así como la espera de selección manual de superficie antes de emitir \textit{Placed} en Compose UI Test. Por restricción de seguridad del terminal conectado (\texttt{INSTALL\_FAILED\_USER\_RESTRICTED}), ADB rechazó la instalación automática del paquete de pruebas, realizándose la comprobación física mediante el APK de depuración.
+  \item \textbf{Ejecución en teléfono físico Xiaomi (\texttt{2312DRA50G}):} sobre el APK compilado (\texttt{80.694.320} bytes) operaron correctamente el inicio y logotipo, el modo \textit{Estudio 3D}, la detección de planos horizontales en el suelo del aula con anclaje estable, los controles \textbf{$-$}, \textbf{$+$} y \textbf{Cambiar superficie}, la cámara de \textit{Señas a texto} y la pantalla \textit{Ajustes}.
+\end{enumerate}
+
+Persisten dos limitaciones técnicas identificadas para fases posteriores: el clasificador neuronal de \textit{Señas a texto} conserva los pesos previos a falta de un conjunto amplio de capturas reales para reentrenamiento, y el tamaño del paquete compilado de prueba supera los 80\,MB.
+
+\section{Trabajo Futuro}
+
+Una vez estabilizados el diseño visual, los canales de voz y el anclaje espacial en hardware físico, el desarrollo posterior se enfoca en el reentrenamiento neuronal con señas reales, la extensión lingüística mediante dactilología y la validación con la comunidad sorda (Tabla~\ref{tab:hojaruta}).
+
+\begin{table}[H]
+\centering
+\caption{Estado actual de los módulos y líneas de trabajo futuro del sistema}
+\label{tab:hojaruta}
+\setstretch{1.15}
+\fontsize{9.2}{11.5}\selectfont
+\begin{tabularx}{\textwidth}{@{}L{3.4cm} L{2.5cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Componente} & \textbf{Estado} & \textbf{Alcance técnico} \\
+\midrule
+Identidad visual, logo y UI & \textbf{Completado} & Marca \textit{LSEC Comunica}, isotipo vectorial, ícono adaptable, paleta \texttt{LsecColors}, 23 iconos propios y rediseño integral. \\
+\addlinespace[3pt]
+Anclaje ARCore sobre superficies & \textbf{Completado} & ARCore 1.57.0 en OpenGL ES 3.0, planos horizontales, profundidad real, gestos unificados de arrastre/pellizco y \textit{Cambiar superficie}. \\
+\addlinespace[3pt]
+Optimización de carga y malla & \textbf{Completado} & Precarga asíncrona, malla cámara reducida en 61,4\,\% y primer cuadro en 443\,ms en Xiaomi físico. \\
+\addlinespace[3pt]
+Audio de voz (STT y TTS) & \textbf{Operativo} & Dictado \texttt{es-EC} con respaldo del sistema y lectura en voz alta en reconocimiento, ajustes y diccionario. \\
+\addlinespace[3pt]
+Reconocimiento con datos reales & \textbf{Pendiente} & Captura de muestras con \textit{Entrenar señas}, reentrenamiento del clasificador y medición de latencia/precisión. \\
+\addlinespace[3pt]
+Dactilología y transiciones & \textbf{Pendiente} & Deletreo automático de palabras fuera de vocabulario y suavizado de transición entre señas de una frase. \\
+\addlinespace[3pt]
+Validación lingüística y empaquetado & \textbf{Pendiente} & Revisión de señas con personas sordas e intérpretes LSEC y reducción del tamaño del paquete APK. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Conclusiones}
+
+\textbf{LSEC Comunica} alcanza una arquitectura visual coherente y una operación técnica estable sobre dispositivos Android físicos. La incorporación del logotipo adaptable, la paleta oscura de alto contraste y la iconografía monocroma uniforme resuelve las limitaciones previas de usabilidad y ofrece una navegación clara tanto para usuarios sordos como oyentes.
+
+En el módulo tridimensional, la integración directa de \textbf{ARCore 1.57.0} en OpenGL ES 3.0 habilita la detección de planos horizontales reales, la orientación y escala automáticas del avatar, la oclusión por mapa de profundidad y la unificación táctil de arrastre y pellizco sin conflictos entre gestos. Sumado a la precarga en segundo plano y a la reducción del 61,4\,\% de triángulos en modo cámara, el visor alcanza tiempos de primer cuadro de 443\,ms en hardware físico y mantiene operativos ambos canales de voz en español ecuatoriano.
+
+\newpage
+
+\section{Referencias}
+
+\begingroup
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\hangindent=1.27cm
+\hangafter=1
+
+Android Developers. (2025). \textit{SpeechRecognizer and TextToSpeech API Guides}. \url{https://developer.android.com/reference/android/speech/SpeechRecognizer}
+
+\hangindent=1.27cm
+\hangafter=1
+Android Developers. (2025). \textit{Splash screens and Adaptive icons in Android}. \url{https://developer.android.com/develop/ui/views/launch/splash-screen}
+
+\hangindent=1.27cm
+\hangafter=1
+Asamblea Nacional del Ecuador. (2012). \textit{Ley Orgánica de Discapacidades} (Suplemento del Registro Oficial N.\textsuperscript{o} 796, 25 de septiembre de 2012).
+
+\hangindent=1.27cm
+\hangafter=1
+Google. (2025). \textit{ARCore Depth API and Plane Detection Developer Guide (v1.57)}. \url{https://developers.google.com/ar/develop/depth}
+
+\hangindent=1.27cm
+\hangafter=1
+Kapoulkine, A. (2025). \textit{meshoptimizer: Mesh optimization and simplification library (v0.25.0)}. \url{https://github.com/zeux/meshoptimizer}
+
+\hangindent=1.27cm
+\hangafter=1
+Khronos Group. (2021). \textit{glTF 2.0 Specification: Runtime 3D Asset Delivery (Skins, Joints and Animations)}. \url{https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html}
+
+\hangindent=1.27cm
+\hangafter=1
+World Wide Web Consortium. (2023). \textit{Web Content Accessibility Guidelines (WCAG) 2.2}. \url{https://www.w3.org/TR/WCAG22/}
+
+\endgroup
+
+\end{document}
