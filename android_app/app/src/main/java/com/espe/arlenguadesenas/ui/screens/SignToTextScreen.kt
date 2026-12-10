@@ -29,7 +29,6 @@ import com.espe.arlenguadesenas.ar.Hand3DViewer
 import com.espe.arlenguadesenas.domain.model.LsecVocabulary
 import com.espe.arlenguadesenas.ui.components.*
 import com.espe.arlenguadesenas.vision.HandLandmarkerHelper
-import com.espe.arlenguadesenas.vision.LsecTrainingManager
 import com.espe.arlenguadesenas.vision.TemporalVotingBuffer
 
 @Composable
@@ -38,7 +37,8 @@ fun SignToTextScreen(
     onSpeakResult: (String) -> Unit,
     autoSpeak: Boolean = false,
     hapticEnabled: Boolean = true,
-    showTeamTools: Boolean = false
+    showTeamTools: Boolean = false,
+    onOpenTrainingLab: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var hasCameraPermission by remember {
@@ -57,6 +57,7 @@ fun SignToTextScreen(
                 autoSpeak = autoSpeak,
                 hapticEnabled = hapticEnabled,
                 showTeamTools = showTeamTools,
+                onOpenTrainingLab = onOpenTrainingLab,
                 modifier = Modifier.padding(insets)
             )
         } else {
@@ -98,6 +99,7 @@ private fun RecognitionContent(
     autoSpeak: Boolean,
     hapticEnabled: Boolean,
     showTeamTools: Boolean,
+    onOpenTrainingLab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -105,7 +107,6 @@ private fun RecognitionContent(
     val colors = MaterialTheme.colorScheme
     var useFrontCamera by remember { mutableStateOf(false) }
     var showTests by remember { mutableStateOf(false) }
-    var showTraining by remember { mutableStateOf(false) }
     var detectedGloss by remember { mutableStateOf<String?>(null) }
     var previewGloss by remember { mutableStateOf<String?>(null) }
     var confidence by remember { mutableFloatStateOf(0f) }
@@ -127,13 +128,6 @@ private fun RecognitionContent(
                     }
                 }
             }
-        }
-    }
-    val trainer = remember(context, analyzer, showTeamTools) {
-        if (showTeamTools) {
-            LsecTrainingManager(context, analyzer.neuralClassifier).also { analyzer.trainingManager = it }
-        } else {
-            null
         }
     }
 
@@ -205,16 +199,14 @@ private fun RecognitionContent(
 
             if (showTeamTools) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (trainer != null) {
-                        OutlinedButton(
-                            onClick = { showTraining = true },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                        ) {
-                            LsecIcon(R.drawable.lsec_ic_guide, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Entrenar")
-                        }
+                    OutlinedButton(
+                        onClick = onOpenTrainingLab,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        LsecIcon(R.drawable.lsec_ic_studio, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Entrenar")
                     }
                     FilterChip(
                         selected = showTests,
@@ -286,13 +278,6 @@ private fun RecognitionContent(
                 }
             }
             Spacer(Modifier.height(2.dp))
-        }
-    }
-
-    if (trainer != null && showTeamTools && showTraining) {
-        LsecTrainingStudioSheet(trainer, handPresent, isTrackingAvailable = analyzer.isAvailable) {
-            trainer.resetState()
-            showTraining = false
         }
     }
 }

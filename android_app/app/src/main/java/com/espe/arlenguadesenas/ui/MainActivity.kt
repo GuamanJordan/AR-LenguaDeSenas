@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
 
                 // Manejar botón físico/gesto de retroceso del teléfono
                 BackHandler(enabled = currentScreen != "home") {
-                    currentScreen = "home"
+                    currentScreen = if (currentScreen == "training_lab") "settings" else "home"
                 }
 
                 when (currentScreen) {
@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
                         onSpeakResult = { text -> ttsHelper.speak(text) },
                         autoSpeak = settingsStore.autoSpeak,
                         hapticEnabled = settingsStore.hapticEnabled,
-                        showTeamTools = settingsStore.teamToolsEnabled
+                        showTeamTools = settingsStore.teamToolsEnabled,
+                        onOpenTrainingLab = { currentScreen = "training_lab" }
                     )
                     "text_to_sign", "avatar_camera" -> TextToSignArScreen(
                         openCameraInitially = currentScreen == "avatar_camera",
@@ -79,7 +80,11 @@ class MainActivity : ComponentActivity() {
                     )
                     "settings" -> SettingsScreen(
                         store = settingsStore,
-                        onBack = { currentScreen = "home" }
+                        onBack = { currentScreen = "home" },
+                        onOpenTrainingLab = { currentScreen = "training_lab" }
+                    )
+                    "training_lab" -> TrainingLabScreen(
+                        onBack = { currentScreen = "settings" }
                     )
                 }
             }
